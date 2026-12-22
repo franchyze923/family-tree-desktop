@@ -302,3 +302,12 @@ dialog.wide { width: min(70rem, 94vw); }
 .media-pick p { margin: 0 0 0.5rem; }
 .media-pick-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 .media-pick .path { word-break: break-all; font-size: 0.9rem; }
+
+/* Import progress */
+.import-progress .phase { margin: 0 0 0.5rem; font-size: 1.05rem; }
+.import-progress .bar { height: 0.9rem; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.import-progress .fill { height: 100%; background: var(--accent); transition: width 0.3s; }
+.import-progress .indeterminate .fill { width: 30%; animation: slide 1.4s ease-in-out infinite; }
+@keyframes slide { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+.import-progress .detail { margin: 0.6rem 0 0; font-variant-numeric: tabular-nums; }
+.import-progress .warn { color: var(--danger); font-weight: 600; }

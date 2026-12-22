@@ -1,7 +1,10 @@
 //! Every operation the UI can perform. The frontend never touches SQL.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+
+use tauri::Emitter;
 
 use tauri::{AppHandle, Manager, State};
 
@@ -15,6 +18,8 @@ use crate::settings::{self, AppSettings};
 #[derive(Default)]
 pub struct AppState {
     pub db: Mutex<Option<Database>>,
+    pub import_cancel: AtomicBool,
+    pub import_skip_photos: AtomicBool,
 }
 
 fn with_db<T>(state: &State<'_, AppState>, f: impl FnOnce(&Database) -> AppResult<T>) -> AppResult<T> {
@@ -431,13 +436,27 @@ pub fn preview_gedcom(path: String) -> AppResult<crate::gedcom::GedcomPreview> {
 pub async fn import_gedcom(app: AppHandle, path: String, media_dir: Option<String>) -> AppResult<crate::gedcom::ImportReport> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
+        state.import_cancel.store(false, Ordering::Relaxed);
+        state.import_skip_photos.store(false, Ordering::Relaxed);
+        let emit = |p: crate::gedcom::ImportProgress| { let _ = app.emit("import-progress", p); };
+        let control = crate::gedcom::ImportControl { progress: &emit, cancel: &state.import_cancel, skip_photos: &state.import_skip_photos };
         with_db(&state, |db| {
             backup::backup_open(db)?;
-            crate::gedcom::import_file(db, Path::new(&path), media_dir.as_deref().map(Path::new))
+            crate::gedcom::import_file(db, Path::new(&path), media_dir.as_deref().map(Path::new), &control)
         })
     })
     .await
     .map_err(|e| AppError::Other(e.to_string()))?
+}
+
+/// Ask a running import to stop (nothing is kept) or to finish without the remaining photos.
+#[tauri::command]
+pub fn control_import(state: State<'_, AppState>, action: String) {
+    match action.as_str() {
+        "cancel" => state.import_cancel.store(true, Ordering::Relaxed),
+        "skip_photos" => state.import_skip_photos.store(true, Ordering::Relaxed),
+        _ => {}
+    }
 }
 
 // ---------- research ("to find out") ----------

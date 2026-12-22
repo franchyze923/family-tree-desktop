@@ -56,6 +56,7 @@ pub fn run() {
             commands::export_media,
             commands::preview_gedcom,
             commands::import_gedcom,
+            commands::control_import,
             commands::research_report,
             commands::research_items,
             commands::set_research_items,

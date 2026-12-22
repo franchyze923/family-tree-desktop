@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { api, gedcom, GedcomPreview, ImportReport, TreeInfo } from "../lib/api";
+import { listen } from "@tauri-apps/api/event";
+import { api, gedcom, GedcomPreview, ImportProgress, ImportReport, TreeInfo } from "../lib/api";
 import { Dialog } from "./ui";
 
 const GED_FILTER = [{ name: "GEDCOM family file", extensions: ["ged", "GED", "gedcom"] }];
@@ -26,6 +27,26 @@ export function GedcomImporter({ mode, className, label, peopleCount, onImported
 }) {
   const [stage, setStage] = useState<Stage>({ name: "idle" });
   const [mediaDir, setMediaDir] = useState<string | null>(null);
+  const [progress, setProgress] = useState<ImportProgress | null>(null);
+  const [matched, setMatched] = useState<number | null>(null);
+  const [stopping, setStopping] = useState<"cancel" | "skip_photos" | null>(null);
+
+  useEffect(() => {
+    if (stage.name !== "working") return;
+    setProgress(null); setMatched(null); setStopping(null);
+    let active = true;
+    const un = listen<ImportProgress>("import-progress", (e) => {
+      if (!active) return;
+      setProgress(e.payload);
+      if (e.payload.matched != null) setMatched(e.payload.matched);
+    });
+    return () => { active = false; un.then((f) => f()); };
+  }, [stage.name]);
+
+  const stop = async (action: "cancel" | "skip_photos") => {
+    setStopping(action);
+    try { await gedcom.control(action); } catch (e) { onError(e); }
+  };
 
   const chooseMediaDir = async () => {
     try {
@@ -105,8 +126,20 @@ export function GedcomImporter({ mode, className, label, peopleCount, onImported
         )}
       </Dialog>
 
-      <Dialog open={stage.name === "working"} title="Importing…" onClose={() => {}}>
-        <p>Reading the file and adding everyone to the tree. Large files with many photos can take a minute or two.</p>
+      <Dialog
+        open={stage.name === "working"}
+        title="Importing…"
+        onClose={() => {}}
+        footer={
+          <>
+            <button className="btn danger left" disabled={stopping !== null} onClick={() => stop("cancel")}>{stopping === "cancel" ? "Stopping…" : "Cancel import"}</button>
+            {progress && (progress.phase === "indexing" || progress.phase === "photos" || progress.phase === "matching") && (
+              <button className="btn" disabled={stopping !== null} onClick={() => stop("skip_photos")}>{stopping === "skip_photos" ? "Finishing…" : "Skip the photos"}</button>
+            )}
+          </>
+        }
+      >
+        <ProgressBody progress={progress} matched={matched} mediaDir={mediaDir} />
       </Dialog>
 
       <Dialog
@@ -118,6 +151,40 @@ export function GedcomImporter({ mode, className, label, peopleCount, onImported
         {stage.name === "done" && <ReportBody report={stage.report} />}
       </Dialog>
     </>
+  );
+}
+
+const PHASE_TITLES: Record<ImportProgress["phase"], string> = {
+  indexing: "Step 1 of 4 · Looking through the photo folder",
+  people: "Step 2 of 4 · Adding people",
+  families: "Step 3 of 4 · Linking families",
+  matching: "Step 4 of 4 · Adding photos",
+  photos: "Step 4 of 4 · Adding photos",
+  finishing: "Saving",
+};
+
+function ProgressBody({ progress, matched, mediaDir }: { progress: ImportProgress | null; matched: number | null; mediaDir: string | null }) {
+  if (!progress) return <p>Starting… reading the file.</p>;
+  const pct = progress.total > 0 && progress.phase !== "indexing" ? Math.round((progress.done / progress.total) * 100) : null;
+  return (
+    <div className="import-progress" aria-live="polite">
+      <p className="phase"><strong>{PHASE_TITLES[progress.phase]}</strong></p>
+      {pct !== null ? (
+        <div className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div className="fill" style={{ width: `${pct}%` }} /></div>
+      ) : (
+        <div className="bar indeterminate"><div className="fill" /></div>
+      )}
+      <p className="detail">{progress.detail}</p>
+      {progress.phase === "indexing" && mediaDir && (
+        <p className="muted">Network folders can take a while: every folder is one trip to the drive. Nothing is hung as long as the counts keep changing. “Skip the photos” finishes the import without them.</p>
+      )}
+      {matched != null && matched === 0 && (
+        <p className="warn">None of the photos were found in that folder, so they will be skipped. Everyone and their facts still come in. You can import again into a new tree later with a different folder.</p>
+      )}
+      {matched != null && matched > 0 && progress.total > 0 && matched < progress.total && (
+        <p className="muted">{progress.total - matched} photo{progress.total - matched === 1 ? "" : "s"} were not in that folder and will be reported at the end.</p>
+      )}
+    </div>
   );
 }
 

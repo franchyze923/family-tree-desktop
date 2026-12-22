@@ -6,6 +6,7 @@ pub mod parser;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rusqlite::Connection;
 use serde::Serialize;
@@ -25,6 +26,43 @@ pub struct ImportReport {
     pub photos_missing: usize,
     pub sources_skipped: usize,
     pub warnings: Vec<String>,
+}
+
+/// Sent to the UI while an import runs.
+#[derive(Debug, Clone, Serialize)]
+pub struct ImportProgress {
+    /// "indexing" | "people" | "families" | "matching" | "photos" | "finishing"
+    pub phase: String,
+    pub done: usize,
+    pub total: usize,
+    pub detail: String,
+    /// Set once in the "matching" phase: how many referenced photos exist in the chosen folder.
+    pub matched: Option<usize>,
+}
+
+/// How the import talks back: a progress callback plus two flags the UI can raise.
+pub struct ImportControl<'a> {
+    pub progress: &'a dyn Fn(ImportProgress),
+    pub cancel: &'a AtomicBool,
+    pub skip_photos: &'a AtomicBool,
+}
+
+impl ImportControl<'_> {
+    fn report(&self, phase: &str, done: usize, total: usize, detail: impl Into<String>) {
+        (self.progress)(ImportProgress { phase: phase.into(), done, total, detail: detail.into(), matched: None });
+    }
+    fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+}
+
+#[cfg(test)]
+static NO_FLAG: AtomicBool = AtomicBool::new(false);
+
+#[cfg(test)]
+fn silent() -> ImportControl<'static> {
+    fn noop(_: ImportProgress) {}
+    ImportControl { progress: &noop, cancel: &NO_FLAG, skip_photos: &NO_FLAG }
 }
 
 #[derive(Debug, Serialize)]
@@ -51,27 +89,48 @@ pub fn preview(path: &Path) -> AppResult<GedcomPreview> {
     })
 }
 
-pub fn import_file(db: &Database, path: &Path, media_dir: Option<&Path>) -> AppResult<ImportReport> {
+pub fn import_file(db: &Database, path: &Path, media_dir: Option<&Path>, control: &ImportControl) -> AppResult<ImportReport> {
     let text = encoding::decode(&std::fs::read(path)?);
-    import_text(db, &text, path.parent(), media_dir)
+    import_text(db, &text, path.parent(), media_dir, control)
 }
 
-pub fn import_text(db: &Database, text: &str, base_dir: Option<&Path>, media_dir: Option<&Path>) -> AppResult<ImportReport> {
+pub fn import_text(db: &Database, text: &str, base_dir: Option<&Path>, media_dir: Option<&Path>, control: &ImportControl) -> AppResult<ImportReport> {
     let roots = parser::parse(text);
-    let index = media_dir.map(index_folder).unwrap_or_default();
+    let index = match media_dir {
+        Some(dir) => index_folder(dir, control)?,
+        None => HashMap::new(),
+    };
     let tx = db.conn.unchecked_transaction()?;
-    let report = Importer::new(&tx, &roots, base_dir, index).run()?;
+    let report = Importer::new(&tx, &roots, base_dir, index, control).run()?;
+    control.report("finishing", 0, 0, "Saving the tree…");
     tx.commit()?;
     Ok(report)
 }
 
+fn cancelled_error() -> AppError {
+    AppError::Invalid("Import cancelled. Nothing was added.".into())
+}
+
 /// Every file under `dir`, keyed by lower-cased file name, so photos can be found
 /// wherever they were moved to. Capped so a huge drive cannot hang the import.
-fn index_folder(dir: &Path) -> HashMap<String, PathBuf> {
+fn index_folder(dir: &Path, control: &ImportControl) -> AppResult<HashMap<String, PathBuf>> {
     const MAX_FILES: usize = 200_000;
     let mut index = HashMap::new();
+    let mut folders = 0usize;
     let mut stack = vec![dir.to_path_buf()];
+    control.report("indexing", 0, 0, format!("Looking through {}", dir.display()));
     while let Some(d) = stack.pop() {
+        if control.cancelled() {
+            return Err(cancelled_error());
+        }
+        if control.skip_photos.load(Ordering::Relaxed) {
+            return Ok(HashMap::new());
+        }
+        folders += 1;
+        if folders % 5 == 0 {
+            let shown = d.strip_prefix(dir).map(|r| r.to_path_buf()).unwrap_or_else(|_| d.clone());
+            control.report("indexing", index.len(), folders, format!("{} files in {} folders so far — in {}", index.len(), folders, shown.display()));
+        }
         let Ok(entries) = std::fs::read_dir(&d) else { continue };
         for entry in entries.flatten() {
             let path = entry.path();
@@ -84,12 +143,13 @@ fn index_folder(dir: &Path) -> HashMap<String, PathBuf> {
             } else {
                 index.entry(name.to_lowercase()).or_insert(path);
                 if index.len() >= MAX_FILES {
-                    return index;
+                    return Ok(index);
                 }
             }
         }
     }
-    index
+    control.report("indexing", index.len(), folders, format!("{} files in {} folders", index.len(), folders));
+    Ok(index)
 }
 
 struct PendingPhoto {
@@ -103,6 +163,7 @@ struct Importer<'a> {
     roots: &'a [Node],
     base_dir: Option<&'a Path>,
     media_index: HashMap<String, PathBuf>,
+    control: &'a ImportControl<'a>,
     notes: HashMap<String, String>,
     objects: HashMap<String, (String, bool)>, // xref -> (file, primary)
     ids: HashMap<String, i64>,                // INDI xref -> person id
@@ -112,7 +173,7 @@ struct Importer<'a> {
 }
 
 impl<'a> Importer<'a> {
-    fn new(conn: &'a Connection, roots: &'a [Node], base_dir: Option<&'a Path>, media_index: HashMap<String, PathBuf>) -> Self {
+    fn new(conn: &'a Connection, roots: &'a [Node], base_dir: Option<&'a Path>, media_index: HashMap<String, PathBuf>, control: &'a ImportControl<'a>) -> Self {
         let notes = roots
             .iter()
             .filter(|r| r.tag == "NOTE")
@@ -123,22 +184,38 @@ impl<'a> Importer<'a> {
             .filter(|r| r.tag == "OBJE")
             .filter_map(|r| r.xref.clone().map(|x| (x, (object_file(r), object_primary(r)))))
             .collect();
-        Importer { conn, roots, base_dir, media_index, notes, objects, ids: HashMap::new(), pedigree: HashMap::new(), photos: vec![], report: ImportReport::default() }
+        Importer { conn, roots, base_dir, media_index, control, notes, objects, ids: HashMap::new(), pedigree: HashMap::new(), photos: vec![], report: ImportReport::default() }
     }
 
     fn run(mut self) -> AppResult<ImportReport> {
         self.report.sources_skipped = self.roots.iter().filter(|r| r.tag == "SOUR").count();
-        for r in self.roots.iter().filter(|r| r.tag == "INDI") {
+        let people: Vec<&Node> = self.roots.iter().filter(|r| r.tag == "INDI").collect();
+        let total = people.len();
+        for (i, r) in people.into_iter().enumerate() {
+            if i % 50 == 0 {
+                if self.control.cancelled() {
+                    return Err(cancelled_error());
+                }
+                self.control.report("people", i, total, format!("Adding people: {i} of {total}"));
+            }
             if let Err(e) = self.person(r) {
                 self.warn(format!("Skipped a person ({}): {e}", r.xref.clone().unwrap_or_default()));
             }
         }
-        for r in self.roots.iter().filter(|r| r.tag == "FAM") {
+        let fams: Vec<&Node> = self.roots.iter().filter(|r| r.tag == "FAM").collect();
+        let total = fams.len();
+        for (i, r) in fams.into_iter().enumerate() {
+            if i % 50 == 0 {
+                if self.control.cancelled() {
+                    return Err(cancelled_error());
+                }
+                self.control.report("families", i, total, format!("Linking families: {i} of {total}"));
+            }
             if let Err(e) = self.family(r) {
                 self.warn(format!("Skipped a family ({}): {e}", r.xref.clone().unwrap_or_default()));
             }
         }
-        self.import_photos();
+        self.import_photos()?;
         Ok(self.report)
     }
 
@@ -311,11 +388,34 @@ impl<'a> Importer<'a> {
         Ok(())
     }
 
-    fn import_photos(&mut self) {
+    fn import_photos(&mut self) -> AppResult<()> {
         let pending = std::mem::take(&mut self.photos);
+        if pending.is_empty() {
+            return Ok(());
+        }
+        // Work out up front which photos we can actually find, so the UI can say so.
+        let resolved: Vec<(PendingPhoto, Option<PathBuf>)> = pending.into_iter().map(|p| { let r = self.resolve_file(&p.file); (p, r) }).collect();
+        let total = resolved.len();
+        let matched = resolved.iter().filter(|(_, r)| r.is_some()).count();
+        (self.control.progress)(ImportProgress {
+            phase: "matching".into(), done: 0, total,
+            detail: if matched == 0 { format!("None of the {total} photos were found.") } else { format!("Found {matched} of {total} photos.") },
+            matched: Some(matched),
+        });
         let mut missing_named = 0;
-        for p in pending {
-            let Some(path) = self.resolve_file(&p.file) else {
+        for (i, (p, path)) in resolved.into_iter().enumerate() {
+            if self.control.cancelled() {
+                return Err(cancelled_error());
+            }
+            if self.control.skip_photos.load(Ordering::Relaxed) {
+                self.report.photos_missing += total - i;
+                self.warn(format!("Stopped adding photos at your request; {} were left out.", total - i));
+                break;
+            }
+            if i % 5 == 0 {
+                self.control.report("photos", i, total, format!("Adding photos: {i} of {total}"));
+            }
+            let Some(path) = path else {
                 self.report.photos_missing += 1;
                 if missing_named < 10 {
                     self.warn(format!("Photo not found: {}", p.file));
@@ -338,6 +438,7 @@ impl<'a> Importer<'a> {
                 }
             }
         }
+        Ok(())
     }
 
     /// Absolute path, path relative to the .ged file, the file name next to it,
@@ -464,7 +565,7 @@ mod tests {
     #[test]
     fn imports_people_families_events_and_notes() {
         let db = test_db();
-        let report = import_text(&db, SAMPLE, None, None).unwrap();
+        let report = import_text(&db, SAMPLE, None, None, &silent()).unwrap();
         assert_eq!(report.people, 4);
         assert_eq!(report.families, 1);
         assert_eq!(report.sources_skipped, 1);
@@ -511,7 +612,7 @@ mod tests {
     fn mary_born_1892_is_not_living() {
         // Sanity on the 110-year rule: 2026 - 1892 = 134.
         let db = test_db();
-        import_text(&db, SAMPLE, None, None).unwrap();
+        import_text(&db, SAMPLE, None, None, &silent()).unwrap();
         let mary = people::list(&db.conn, "Mary").unwrap().remove(0);
         assert!(!mary.is_living);
     }
@@ -532,7 +633,7 @@ mod tests {
         std::fs::write(dir.join("john.png"), crate::media::test_png(300, 200)).unwrap();
         let ged = "0 HEAD\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME John /Smith/\n1 OBJE\n2 FILE C:\\Users\\old\\Pictures\\john.png\n1 OBJE @O1@\n0 @O1@ OBJE\n1 FILE missing.jpg\n0 TRLR\n";
         let db = test_db();
-        let report = import_text(&db, ged, Some(&dir), None).unwrap();
+        let report = import_text(&db, ged, Some(&dir), None, &silent()).unwrap();
         assert_eq!(report.photos_added, 1);
         assert_eq!(report.photos_missing, 1);
         let john = people::list(&db.conn, "").unwrap().remove(0);
@@ -550,10 +651,31 @@ mod tests {
         std::fs::write(dir.join("#recycle").join("gone.png"), crate::media::test_png(10, 10)).unwrap();
         let ged = "0 HEAD\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME Ann /Lee/\n1 OBJE\n2 FILE Z:\\Media\\grandma.png\n1 OBJE\n2 FILE Z:\\Media\\gone.png\n0 TRLR\n";
         let db = test_db();
-        let report = import_text(&db, ged, None, Some(&dir)).unwrap();
+        let report = import_text(&db, ged, None, Some(&dir), &silent()).unwrap();
         assert_eq!(report.photos_added, 1, "case-insensitive match in a subfolder");
         assert_eq!(report.photos_missing, 1, "recycle bins are not searched");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn progress_is_reported_and_cancel_rolls_back() {
+        use std::cell::RefCell;
+        let db = test_db();
+        let seen: RefCell<Vec<String>> = RefCell::new(vec![]);
+        let record = |p: ImportProgress| seen.borrow_mut().push(p.phase);
+        let no = AtomicBool::new(false);
+        let ctl = ImportControl { progress: &record, cancel: &no, skip_photos: &no };
+        import_text(&db, SAMPLE, None, None, &ctl).unwrap();
+        let phases = seen.borrow();
+        assert!(phases.contains(&"people".to_string()) && phases.contains(&"families".to_string()) && phases.last() == Some(&"finishing".to_string()), "{phases:?}");
+        drop(phases);
+
+        let db2 = test_db();
+        let yes = AtomicBool::new(true);
+        let ctl = ImportControl { progress: &record, cancel: &yes, skip_photos: &no };
+        let err = import_text(&db2, SAMPLE, None, None, &ctl).err().expect("cancelled");
+        assert!(err.to_string().contains("cancelled"));
+        assert_eq!(people::list(&db2.conn, "").unwrap().len(), 0, "rolled back");
     }
 
     #[test]

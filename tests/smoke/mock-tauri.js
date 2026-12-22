@@ -60,7 +60,8 @@
     'plugin:dialog|save': ({ options }) => (options?.filters?.[0]?.name === 'JPEG photo' ? '/Users/test/Desktop/copy.jpg' : '/Users/test/Documents/Family Tree/Our Family.ftree'),
     'plugin:dialog|open': ({ options }) => (options?.filters?.[0]?.name === 'Photos' ? ['/Users/test/Pictures/a.jpg', '/Users/test/Pictures/b.heic'] : options?.filters?.[0]?.name === 'GEDCOM family file' ? '/Users/test/Desktop/old-tree.ged' : null),
     preview_gedcom: ({ path }) => ({ people: 3, families: 1, photos: 0, file_name: path.split('/').pop() }),
-    import_gedcom: () => { const a = createPerson({ given_names: 'Imported', surname: 'Ancestor', sex: 'male', is_living: false }); const b = createPerson({ given_names: 'Imported', surname: 'Spouse', sex: 'female', is_living: false }); const c = createPerson({ given_names: 'Imported', surname: 'Child', sex: 'unknown', is_living: true }); state.families.push({ id: nextId++, p1: a.id, p2: b.id, children: [c.id] }); return { people: 3, families: 1, events: 2, notes: 1, photos_added: 0, photos_missing: 0, sources_skipped: 1, warnings: ['Family F9 has children but no parents; its 1 children were left unlinked.'] }; },
+    control_import: () => {},
+    import_gedcom: async () => { const wait = (ms) => new Promise(r => setTimeout(r, ms)); await wait(60); emit('import-progress', { phase: 'indexing', done: 120, total: 10, detail: '120 files in 10 folders so far — in Pictures', matched: null }); await wait(60); emit('import-progress', { phase: 'people', done: 1, total: 3, detail: 'Adding people: 1 of 3', matched: null }); await wait(60); emit('import-progress', { phase: 'matching', done: 0, total: 4, detail: 'None of the 4 photos were found.', matched: 0 }); await wait(400); const a = createPerson({ given_names: 'Imported', surname: 'Ancestor', sex: 'male', is_living: false }); const b = createPerson({ given_names: 'Imported', surname: 'Spouse', sex: 'female', is_living: false }); const c = createPerson({ given_names: 'Imported', surname: 'Child', sex: 'unknown', is_living: true }); state.families.push({ id: nextId++, p1: a.id, p2: b.id, children: [c.id] }); return { people: 3, families: 1, events: 2, notes: 1, photos_added: 0, photos_missing: 0, sources_skipped: 1, warnings: ['Family F9 has children but no parents; its 1 children were left unlinked.'] }; },
     add_photos: ({ ownerType, ownerId, paths }) => { const added = paths.map(p => { const m = { id: nextId++, caption: '', date_text: '', path: p }; state.media.push(m); state.links.push({ media_id: m.id, owner_type: ownerType, owner_id: ownerId }); return mediaInfo(m); }); return { added, failed: [] }; },
     list_media: ({ ownerType, ownerId }) => state.links.filter(l => l.owner_type === ownerType && l.owner_id === ownerId).map(l => mediaInfo(state.media.find(m => m.id === l.media_id))),
     media_bytes: () => PNG.buffer.slice(0),
@@ -100,6 +101,11 @@
     event_kinds: ({ ownerType }) => ownerType === 'family' ? ['marriage', 'divorce', 'custom'] : ['birth', 'death', 'burial', 'occupation', 'residence', 'custom'],
     preview_date: ({ text }) => ({ text, qualifier: /\d{4}/.test(text) ? 'exact' : 'unknown', sort: null, sort_end: null, display: text.trim() }),
   };
+  const listeners = {};
+  const emit = (event, payload) => (listeners[event] ?? []).forEach(id => window[`_${id}`]?.({ event, id, payload }));
+  handlers['plugin:event|listen'] = ({ event, handler }) => { (listeners[event] ??= []).push(handler); return handler; };
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: (event, eventId) => { listeners[event] = (listeners[event] ?? []).filter(id => id !== eventId); } };
+  handlers['plugin:event|unlisten'] = ({ event, eventId }) => { listeners[event] = (listeners[event] ?? []).filter(id => id !== eventId); };
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
     transformCallback: (cb) => { const id = nextId++; window[`_${id}`] = cb; return id; },
