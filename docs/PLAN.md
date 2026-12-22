@@ -1,0 +1,131 @@
+# Family Tree — project plan
+
+Working title: **Family Tree** (rename later; it only appears in the window title,
+installer and file extension).
+
+A simple, fully offline genealogy program for Windows and macOS, in the spirit of
+the classic Family Tree Maker. Built for two or three users who are not computer
+people: large type, few screens, nothing hidden, no "Save" button to forget.
+
+## Decisions
+
+| Area | Decision | Why |
+|---|---|---|
+| Shell | Tauri 2 (Rust backend, system webview) | ~15 MB install, instant start, low memory, built-in signed updater. Looks and behaves like a normal installed program; no browser, no URL, no network needed. |
+| UI | TypeScript + React, styled to look like a classic desktop app | Fast iteration on a large-type accessible UI. Identical layout on both OSes. |
+| Database | SQLite, one `.ftree` file per family tree | Users understand "my family file". Copy to USB, email it, back it up. |
+| Photos | Stored inside the SQLite file as blobs (resized original + thumbnail) | Keeps "one file = everything" true. Far more important for this audience than file size. |
+| Dates | Structured fuzzy dates (text as typed + sort key + qualifier) | Genealogy dates are "abt 1890", "bef 1902". Never force a full date. |
+| Saving | Autosave on every change + dated automatic backups | Older users forget to save. Backups make schema migrations and mistakes recoverable. |
+| Interop | GEDCOM 5.5.1 import/export (v2) | The lingua franca; old FTM exports it. Not needed for v1. |
+| Updates | Tauri updater plugin with a "Check for updates" button; hand-delivered installers as fallback | "Press the blue button" is explainable over the phone. Data lives in Documents, so reinstalling never touches it. |
+| Signing | Apple Developer account + notarization required before handing out Mac builds | Unsigned Mac apps are effectively unopenable for this audience. Windows signing can wait (one-time SmartScreen click). |
+
+Users: 2–3 people on machines we control access to. Tree size expected in the
+hundreds to low thousands of people. Blobs-in-SQLite and a DOM-rendered SVG
+chart are comfortably fine at that scale.
+
+## Version 1 scope
+
+- Create a new tree, open an existing `.ftree`, recent files list, reopen last file on start
+- Add / edit / delete people: names, sex, living flag, profile photo
+- Relationships: parents, spouses/partners (multiple unions), children, with ordering
+- Events on people and families: birth, death, burial, marriage, divorce, residence, custom
+- Notes on people, families and events (plain text, large editor)
+- Photos: add from file, auto-rotate from EXIF, caption, link to one or more people, set as profile photo
+- Family view (FTM classic: person centre, parents above, spouse beside, children below)
+- Pedigree chart (ancestors fanning out), zoom and pan, click a box to navigate
+- People list with search by name
+- Undo for the last several actions
+- Autosave + automatic backups (keep last 10) + "Make a backup copy" button
+- Print: family group sheet, pedigree chart
+- Installers: `.dmg` (universal) and `.exe` (NSIS, with WebView2 offline runtime)
+- View menu zoom (text size) persisted in settings
+
+## Version 2
+
+- GEDCOM import and export
+- In-app updater wired to a release feed
+- Descendant chart
+- Sources and citations UI (schema exists from v1)
+- Relationship calculator ("how is Mary related to me")
+
+## Later / maybe
+
+- Duplicate detection, timeline view, place list, date calculator
+
+## Data model (SQLite)
+
+Classic GEDCOM shape: individuals and families (unions). This handles multiple
+marriages, step-children and adoption without special cases.
+
+```
+person        id, given_names, surname, maiden_name, nickname, sex, is_living,
+              profile_media_id, notes, created_at, updated_at, deleted_at
+family        id, partner1_id, partner2_id, notes, created_at, updated_at, deleted_at
+family_child  family_id, person_id, sort_order, relationship (biological|adopted|step|foster)
+event         id, owner_type (person|family), owner_id, kind, date_text, date_sort,
+              date_qualifier (exact|about|before|after|between|estimated),
+              date_sort_end, place, description, notes, sort_order
+media         id, kind (photo), original BLOB, thumbnail BLOB, mime, width, height,
+              caption, date_text, date_sort, created_at
+media_link    media_id, owner_type (person|family|event), owner_id, sort_order
+source        id, title, author, publication, repository, notes          -- v2 UI
+citation      id, source_id, owner_type, owner_id, page, quality, notes  -- v2 UI
+setting       key, value
+schema_meta   version, app_version_written, migrated_at
+```
+
+Rules:
+- Soft delete (`deleted_at`) so undo is trivial and nothing is lost by accident.
+- Every write is one transaction; the file is always consistent.
+- `schema_meta.version` drives forward-only migrations run on open, after a backup.
+- Photos: original resized to max 2500 px on the long edge, thumbnail 300 px, JPEG.
+
+## File locations
+
+- Trees: `~/Documents/Family Tree/<name>.ftree`
+- Backups: `~/Documents/Family Tree/Backups/<name> YYYY-MM-DD HHMM.ftree`
+- Settings (recent files, zoom): Tauri app config dir
+
+## UI principles
+
+- Minimum 16–18 px type, user zoom in the View menu, high contrast
+- Big buttons with icon **and** label; nothing only on hover or right-click
+- Three primary screens: Family view, Person page, People list. Charts and Print are
+  toolbar buttons from those.
+- One panel at a time; no stacked dialogs
+- Plain-language confirmations ("Remove John Smith from this tree? You can undo this.")
+- Works at Windows 125–150 % display scaling
+- Native OS dialogs for open/save/print
+
+## Architecture
+
+```
+src/            React + TypeScript frontend
+  app/          shell, routing between the three screens, menus
+  features/     people, families, events, media, charts, print, backups
+  components/   large-type primitives (Button, Field, Panel, Dialog)
+  lib/          fuzzy date parsing, name formatting, Tauri command client
+src-tauri/      Rust backend
+  src/db/       rusqlite connection, migrations, repositories
+  src/commands/ one Tauri command per operation; typed, returns plain structs
+  src/media/    image decode, EXIF orientation, resize, thumbnail
+  src/backup/   dated copies, pruning
+  src/gedcom/   (v2) parser and writer
+```
+
+Frontend never touches SQL. Every operation is a Rust command with a typed request
+and response. Undo is implemented in Rust as an inverse-operation stack.
+
+## Development
+
+- `npm install` then `npm run tauri dev`
+- Rust unit tests for dates, migrations, GEDCOM; Vitest for the frontend
+- Release: `npm run tauri build` per platform; signing + notarization on macOS
+
+## Open items
+
+- Final app name and `.ftree` extension name
+- Apple Developer account for signing
+- Where the update feed lives (GitHub Releases is the easy default)
