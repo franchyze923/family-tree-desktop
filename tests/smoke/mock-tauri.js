@@ -6,7 +6,7 @@
   const summary = (p) => {
     const b = state.events.find(e => e.owner_type === 'person' && e.owner_id === p.id && e.kind === 'birth');
     const d = state.events.find(e => e.owner_type === 'person' && e.owner_id === p.id && e.kind === 'death');
-    return { id: p.id, given_names: p.given_names, surname: p.surname, sex: p.sex, is_living: p.is_living, profile_media_id: null,
+    return { id: p.id, given_names: p.given_names, surname: p.surname, sex: p.sex, is_living: p.is_living, profile_media_id: p.profile_media_id ?? null,
       birth_display: b?.date_text ?? '', birth_sort: null, death_display: d?.date_text ?? '', death_sort: null };
   };
   const fam = (f) => ({ id: f.id, partner1: f.p1 ? summary(state.people.find(p => p.id === f.p1)) : null, partner2: f.p2 ? summary(state.people.find(p => p.id === f.p2)) : null,
@@ -33,9 +33,21 @@
   };
   const resolve = (ref) => ref.kind === 'existing' ? ref.id : createPerson(ref.person).id;
   const treeInfo = () => state.tree && { ...state.tree, people_count: state.people.filter(p => !p.deleted).length };
+  // 1x1 PNG (tan) so <img> elements have something real to render.
+  const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADgQF/ZBqZ2gAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+  state.media = []; state.links = [];
+  const mediaInfo = (m) => ({ id: m.id, caption: m.caption, date_text: m.date_text, date_display: m.date_text, width: 800, height: 600, mime: 'image/jpeg', created_at: now() });
   const handlers = {
-    'plugin:dialog|save': () => '/Users/test/Documents/Family Tree/Our Family.ftree',
-    'plugin:dialog|open': () => null,
+    'plugin:dialog|save': ({ options }) => (options?.filters?.[0]?.name === 'JPEG photo' ? '/Users/test/Desktop/copy.jpg' : '/Users/test/Documents/Family Tree/Our Family.ftree'),
+    'plugin:dialog|open': ({ options }) => (options?.filters?.[0]?.name === 'Photos' ? ['/Users/test/Pictures/a.jpg', '/Users/test/Pictures/b.heic'] : null),
+    add_photos: ({ ownerType, ownerId, paths }) => { const added = paths.map(p => { const m = { id: nextId++, caption: '', date_text: '', path: p }; state.media.push(m); state.links.push({ media_id: m.id, owner_type: ownerType, owner_id: ownerId }); return mediaInfo(m); }); return { added, failed: [] }; },
+    list_media: ({ ownerType, ownerId }) => state.links.filter(l => l.owner_type === ownerType && l.owner_id === ownerId).map(l => mediaInfo(state.media.find(m => m.id === l.media_id))),
+    media_bytes: () => PNG.buffer.slice(0),
+    update_media: ({ id, caption, dateText }) => { const m = state.media.find(m => m.id === id); m.caption = caption; m.date_text = dateText; return mediaInfo(m); },
+    unlink_media: ({ id, ownerType, ownerId }) => { state.links = state.links.filter(l => !(l.media_id === id && l.owner_type === ownerType && l.owner_id === ownerId)); state.people.forEach(p => { if (p.profile_media_id === id) p.profile_media_id = null; }); return null; },
+    restore_media: ({ id, ownerType, ownerId }) => (state.links.push({ media_id: id, owner_type: ownerType, owner_id: ownerId }), null),
+    set_profile_photo: ({ personId, mediaId }) => (state.people.find(p => p.id === personId).profile_media_id = mediaId, null),
+    export_media: () => null,
     app_settings: () => state.settings,
     set_text_zoom: ({ zoom }) => (state.settings.text_zoom = zoom, state.settings),
     default_tree_dir: () => '/Users/test/Documents/Family Tree',

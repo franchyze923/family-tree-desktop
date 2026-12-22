@@ -18,6 +18,7 @@ export default function App() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   const onError = useCallback((e: unknown) => setToast({ text: errorText(e), kind: "error" }), []);
+  const notify = useCallback((text: string, action?: { label: string; run: () => void }) => setToast({ text, kind: "info", action }), []);
 
   useEffect(() => {
     api.appSettings().then(async (s) => {
@@ -107,7 +108,7 @@ export default function App() {
             onError={onError}
           />
         ) : (
-          <PersonPage key={screen.id} id={screen.id} onOpenPerson={openPerson} onShowTree={showTree} onDeleted={personDeleted} onChanged={refreshTree} onError={onError} />
+          <PersonPage key={screen.id} id={screen.id} onOpenPerson={openPerson} onShowTree={showTree} onDeleted={personDeleted} onChanged={refreshTree} onError={onError} notify={notify} />
         )}
       </div>
       <Toast toast={toast} onDismiss={() => setToast(null)} />

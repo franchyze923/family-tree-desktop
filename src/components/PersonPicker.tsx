@@ -74,7 +74,7 @@ export function PersonPicker({ open, title, excludeIds, defaults, onPick, onClos
               {results.map((p) => (
                 <li key={p.id}>
                   <button disabled={busy} onClick={() => submit({ kind: "existing", id: p.id })}>
-                    <Avatar sex={p.sex} name={fullName(p)} />
+                    <Avatar sex={p.sex} name={fullName(p)} mediaId={p.profile_media_id} />
                     <span className="name">{fullName(p)}</span>
                     <span className="years">{lifeSpan(p)}</span>
                   </button>

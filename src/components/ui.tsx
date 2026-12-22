@@ -1,17 +1,24 @@
 import { ReactNode, useEffect, useRef } from "react";
+import { usePhotoUrl } from "../lib/photos";
 
-export function Avatar({ sex, name, size }: { sex: string; name: string; size?: "lg" }) {
+export function Avatar({ sex, name, size, mediaId }: { sex: string; name: string; size?: "lg"; mediaId?: number | null }) {
   const initial = name.trim().charAt(0).toUpperCase() || "?";
-  return <span className={`avatar ${sex} ${size ?? ""}`} aria-hidden="true">{initial}</span>;
+  const url = usePhotoUrl(mediaId ?? null, "thumb");
+  return (
+    <span className={`avatar ${sex} ${size ?? ""} ${url ? "has-photo" : ""}`} aria-hidden="true">
+      {url ? <img src={url} alt="" /> : initial}
+    </span>
+  );
 }
 
 /** Native <dialog>, opened as a modal while `open` is true. */
-export function Dialog({ open, title, onClose, children, footer }: {
+export function Dialog({ open, title, onClose, children, footer, wide }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -21,7 +28,7 @@ export function Dialog({ open, title, onClose, children, footer }: {
     if (!open && el.open) el.close();
   }, [open]);
   return (
-    <dialog ref={ref} onClose={onClose} onCancel={(e) => { e.preventDefault(); onClose(); }} aria-label={title}>
+    <dialog ref={ref} className={wide ? "wide" : ""} onClose={onClose} onCancel={(e) => { e.preventDefault(); onClose(); }} aria-label={title}>
       {open && (
         <>
           <div className="dialog-head"><h2>{title}</h2></div>

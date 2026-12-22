@@ -54,9 +54,24 @@ await page.waitForFunction(() => !document.querySelector('dialog[open]'));
 await new Promise(r => setTimeout(r, 300));
 await shot('5-person-with-family');
 
+// Photos: add two, open the viewer, caption one, make it the profile photo
+await clickText('button', 'Add photos'); await page.waitForSelector('.photo-thumb');
+console.log('photos:', await page.$$eval('.photo-thumb', els => els.length));
+await page.click('.photo-thumb'); await page.waitForSelector('dialog[open] .viewer img');
+await type('pcap', 'Wedding day'); await type('pdate', 'Jun 1912');
+await new Promise(r => setTimeout(r, 700));
+await clickText('dialog[open] button', 'Use as profile photo'); await new Promise(r => setTimeout(r, 300));
+await shot('4b-photo-viewer');
+await clickText('dialog[open] .dialog-foot button', 'Done');
+await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+await page.waitForSelector('.person-head .avatar img');
+console.log('profile avatar shows photo:', !!(await page.$('.person-head .avatar.has-photo img')));
+console.log('caption shown:', await page.$eval('.photo-thumb .photo-caption', e => e.textContent));
+await shot('4c-person-with-photos');
+
 // Tree view centred on John, then re-centre on Robert (child) by clicking his box
 await clickText('.toolbar button', 'Tree'); await page.waitForSelector('.tree-svg');
-await new Promise(r => setTimeout(r, 300)); await shot('5b-tree-john');
+await page.waitForSelector('.tree-box image'); await new Promise(r => setTimeout(r, 300)); await shot('5b-tree-john');
 console.log('tree boxes:', await page.$$eval('.tree-box .name', els => els.map(e => e.textContent)));
 await clickText('.tree-box', 'Robert'); await new Promise(r => setTimeout(r, 300)); await shot('5c-tree-robert');
 console.log('tree centred on:', await page.$eval('.tree-bar strong', e => e.textContent));

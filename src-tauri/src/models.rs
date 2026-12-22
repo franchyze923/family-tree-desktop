@@ -137,6 +137,20 @@ pub struct TreeInfo {
     pub people_count: i64,
 }
 
+// ---------- photos ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MediaInfo {
+    pub id: i64,
+    pub caption: String,
+    pub date_text: String,
+    pub date_display: String,
+    pub width: i64,
+    pub height: i64,
+    pub mime: String,
+    pub created_at: String,
+}
+
 // ---------- chart graph ----------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

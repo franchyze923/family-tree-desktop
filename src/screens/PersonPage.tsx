@@ -6,19 +6,21 @@ import { Avatar, Dialog } from "../components/ui";
 import { PersonForm } from "../components/PersonForm";
 import { PersonPicker, sexDefaultFor } from "../components/PersonPicker";
 import { FactDialog } from "../components/FactDialog";
+import { PhotoSection } from "../components/Photos";
 
 type Picker =
   | { kind: "parent"; role: "father" | "mother" }
   | { kind: "spouse" }
   | { kind: "child"; familyId: number | null; otherParent: PersonSummary | null };
 
-export function PersonPage({ id, onOpenPerson, onShowTree, onDeleted, onChanged, onError }: {
+export function PersonPage({ id, onOpenPerson, onShowTree, onDeleted, onChanged, onError, notify }: {
   id: number;
   onOpenPerson: (id: number) => void;
   onShowTree: (id: number) => void;
   onDeleted: (id: number, name: string) => void;
   onChanged: () => void;
   onError: (e: unknown) => void;
+  notify: (text: string, action?: { label: string; run: () => void }) => void;
 }) {
   const [detail, setDetail] = useState<PersonDetail | null>(null);
   const [editing, setEditing] = useState(false);
@@ -108,7 +110,7 @@ export function PersonPage({ id, onOpenPerson, onShowTree, onDeleted, onChanged,
 
   const Chip = ({ p, rel }: { p: PersonSummary; rel?: string }) => (
     <button className="chip" onClick={() => onOpenPerson(p.id)}>
-      <Avatar sex={p.sex} name={fullName(p)} />
+      <Avatar sex={p.sex} name={fullName(p)} mediaId={p.profile_media_id} />
       <span>{fullName(p)}</span>
       <span className="years">{lifeSpan(p)}</span>
       {rel && rel !== "biological" && <span className="rel">{rel}</span>}
@@ -118,7 +120,7 @@ export function PersonPage({ id, onOpenPerson, onShowTree, onDeleted, onChanged,
   return (
     <div className="content narrow">
       <div className="person-head">
-        <Avatar sex={person.sex} name={name} size="lg" />
+        <Avatar sex={person.sex} name={name} size="lg" mediaId={person.profile_media_id} />
         <div>
           <h1>{name}{person.nickname ? <span className="sub"> “{person.nickname}”</span> : null}</h1>
           <div className="sub">
@@ -208,6 +210,15 @@ export function PersonPage({ id, onOpenPerson, onShowTree, onDeleted, onChanged,
           )}
         </div>
       </div>
+
+      <PhotoSection
+        ownerType="person"
+        ownerId={id}
+        profileMediaId={person.profile_media_id}
+        onProfileChange={(mid) => { setDetail({ ...detail, person: { ...person, profile_media_id: mid } }); onChanged(); }}
+        onError={onError}
+        notify={notify}
+      />
 
       <div className="section">
         <div className="section-head"><h2>Notes</h2><span className="spacer" /><span className="muted">Saved automatically</span></div>

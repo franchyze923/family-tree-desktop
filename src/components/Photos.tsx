@@ -1,0 +1,188 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { MediaInfo, MediaOwner, photos } from "../lib/api";
+import { usePhotoUrl } from "../lib/photos";
+import { Dialog } from "./ui";
+import { DateHint } from "./PersonForm";
+
+const PHOTO_FILTER = [{ name: "Photos", extensions: ["jpg", "jpeg", "png", "heic", "heif", "gif", "webp", "tif", "tiff", "bmp"] }];
+
+function Thumb({ media, onClick, isProfile }: { media: MediaInfo; onClick: () => void; isProfile: boolean }) {
+  const url = usePhotoUrl(media.id, "thumb");
+  return (
+    <button className={`photo-thumb ${isProfile ? "profile" : ""}`} onClick={onClick} title={media.caption || "Photo"}>
+      <span className="photo-frame">{url ? <img src={url} alt={media.caption || ""} /> : <span className="photo-loading" />}</span>
+      {isProfile && <span className="photo-badge">Profile</span>}
+      {(media.caption || media.date_display) && <span className="photo-caption">{media.caption || media.date_display}</span>}
+    </button>
+  );
+}
+
+/**
+ * Photo strip for a person or family: thumbnails, an Add button, and a viewer dialog
+ * with caption, date, profile-photo and remove controls.
+ */
+export function PhotoSection({ ownerType, ownerId, profileMediaId, onProfileChange, onError, notify }: {
+  ownerType: MediaOwner;
+  ownerId: number;
+  profileMediaId?: number | null;
+  onProfileChange?: (mediaId: number | null) => void;
+  onError: (e: unknown) => void;
+  notify: (text: string, action?: { label: string; run: () => void }) => void;
+}) {
+  const [items, setItems] = useState<MediaInfo[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [viewing, setViewing] = useState<number | null>(null); // index into items
+
+  const load = useCallback(() => photos.list(ownerType, ownerId).then(setItems).catch(onError), [ownerType, ownerId, onError]);
+  useEffect(() => { load(); }, [load]);
+
+  const add = async () => {
+    try {
+      const picked = await open({ title: "Choose photos", multiple: true, directory: false, filters: PHOTO_FILTER });
+      if (!picked) return;
+      const paths = Array.isArray(picked) ? picked : [picked];
+      setBusy(true);
+      const result = await photos.add(ownerType, ownerId, paths);
+      await load();
+      if (result.failed.length) notify(`${result.added.length} added. Could not add: ${result.failed.join("; ")}`);
+      else notify(result.added.length === 1 ? "Photo added." : `${result.added.length} photos added.`);
+    } catch (e) { onError(e); } finally { setBusy(false); }
+  };
+
+  const current = viewing != null ? items[viewing] : null;
+
+  return (
+    <div className="section">
+      <div className="section-head">
+        <h2>Photos</h2>
+        <span className="spacer" />
+        <button className="btn" onClick={add} disabled={busy}>{busy ? "Adding…" : "＋ Add photos…"}</button>
+      </div>
+      <div className="section-body">
+        {items.length === 0 ? (
+          <span className="muted">No photos yet. Click “Add photos…” and choose one or more pictures.</span>
+        ) : (
+          <div className="photo-grid">
+            {items.map((m, i) => <Thumb key={m.id} media={m} isProfile={m.id === profileMediaId} onClick={() => setViewing(i)} />)}
+          </div>
+        )}
+      </div>
+
+      {current && (
+        <PhotoViewer
+          media={current}
+          index={viewing!}
+          count={items.length}
+          ownerType={ownerType}
+          ownerId={ownerId}
+          isProfile={current.id === profileMediaId}
+          canBeProfile={ownerType === "person" && !!onProfileChange}
+          onPrev={() => setViewing((v) => (v! > 0 ? v! - 1 : v))}
+          onNext={() => setViewing((v) => (v! < items.length - 1 ? v! + 1 : v))}
+          onClose={() => setViewing(null)}
+          onChanged={(m) => setItems((xs) => xs.map((x) => (x.id === m.id ? m : x)))}
+          onSetProfile={async (mid) => {
+            try { await photos.setProfile(ownerId, mid); onProfileChange?.(mid); } catch (e) { onError(e); }
+          }}
+          onRemoved={async () => {
+            const m = current;
+            try {
+              await photos.unlink(m.id, ownerType, ownerId);
+              setViewing(null);
+              if (m.id === profileMediaId) onProfileChange?.(null);
+              await load();
+              notify("Photo removed.", { label: "Undo", run: () => photos.restore(m.id, ownerType, ownerId).then(load).catch(onError) });
+            } catch (e) { onError(e); }
+          }}
+          onError={onError}
+        />
+      )}
+    </div>
+  );
+}
+
+function PhotoViewer({ media, index, count, isProfile, canBeProfile, onPrev, onNext, onClose, onChanged, onSetProfile, onRemoved, onError }: {
+  media: MediaInfo;
+  index: number;
+  count: number;
+  ownerType: MediaOwner;
+  ownerId: number;
+  isProfile: boolean;
+  canBeProfile: boolean;
+  onPrev: () => void;
+  onNext: () => void;
+  onClose: () => void;
+  onChanged: (m: MediaInfo) => void;
+  onSetProfile: (mediaId: number | null) => Promise<void>;
+  onRemoved: () => Promise<void>;
+  onError: (e: unknown) => void;
+}) {
+  const url = usePhotoUrl(media.id, "full");
+  const [caption, setCaption] = useState(media.caption);
+  const [dateText, setDateText] = useState(media.date_text);
+  const [confirm, setConfirm] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+
+  useEffect(() => { setCaption(media.caption); setDateText(media.date_text); setConfirm(false); }, [media.id, media.caption, media.date_text]);
+
+  const saveSoon = (c: string, d: string) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => photos.update(media.id, c, d).then(onChanged).catch(onError), 500);
+  };
+
+  const saveCopy = async () => {
+    try {
+      const dest = await save({ title: "Save a copy of this photo", defaultPath: `${caption || "photo"}.jpg`, filters: [{ name: "JPEG photo", extensions: ["jpg"] }] });
+      if (dest) await photos.export(media.id, dest);
+    } catch (e) { onError(e); }
+  };
+
+  return (
+    <Dialog
+      open
+      wide
+      title={`Photo ${index + 1} of ${count}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn danger left" onClick={() => setConfirm(true)}>Remove</button>
+          <button className="btn" onClick={onPrev} disabled={index === 0}>‹ Previous</button>
+          <button className="btn" onClick={onNext} disabled={index >= count - 1}>Next ›</button>
+          <button className="btn primary" onClick={onClose}>Done</button>
+        </>
+      }
+    >
+      <div className="viewer">
+        <div className="viewer-image">{url ? <img src={url} alt={caption} /> : <span className="photo-loading" />}</div>
+        <div className="viewer-side">
+          <div className="field">
+            <label htmlFor="pcap">Caption</label>
+            <input id="pcap" value={caption} onChange={(e) => { setCaption(e.target.value); saveSoon(e.target.value, dateText); }} placeholder="Who, where, what…" />
+          </div>
+          <div className="field">
+            <label htmlFor="pdate">When was it taken?</label>
+            <input id="pdate" value={dateText} onChange={(e) => { setDateText(e.target.value); saveSoon(caption, e.target.value); }} placeholder="e.g. Jul 1975, about 1960" />
+            <DateHint text={dateText} />
+          </div>
+          {canBeProfile && (
+            isProfile
+              ? <button className="btn" onClick={() => onSetProfile(null)} title="Click to stop using this as the profile photo">★ Profile photo</button>
+              : <button className="btn" onClick={() => onSetProfile(media.id)}>☆ Use as profile photo</button>
+          )}
+          <button className="btn" onClick={saveCopy}>Save a copy…</button>
+          <div className="muted small">Stored at {media.width} × {media.height}. Saved automatically.</div>
+          {confirm && (
+            <div className="confirm-box">
+              <p>Remove this photo from here? You can undo right afterwards.</p>
+              <div className="row">
+                <button className="btn" onClick={() => setConfirm(false)}>Keep</button>
+                <button className="btn danger" onClick={onRemoved}>Remove</button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </Dialog>
+  );
+}

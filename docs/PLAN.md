@@ -132,8 +132,13 @@ and response. Undo is implemented in Rust as an inverse-operation stack.
   screen (new / open / recent), people list with search, add/edit person, person page with
   parents, spouses and children, facts, autosaving notes, remove with undo, text zoom.
   Headless-Chrome smoke test with a fake Tauri bridge.
-- **Next:** family view and pedigree chart (SVG), photos (add, thumbnail, profile photo),
-  printing (family group sheet, pedigree), proper undo stack, installers.
+- **Done (2026-12-22, later):** tan/green theme and tree app icon. Hourglass tree chart
+  (SVG) with re-centre on click, generations and zoom. Photos: multi-select add, EXIF
+  rotation, resized copy + thumbnail stored as blobs (schema v2 adds media.deleted_at),
+  HEIC via `sips` on macOS, captions and dates, profile photo shown in lists, chips and
+  chart boxes, remove with undo, save a copy.
+- **Next:** printing (family group sheet, pedigree), proper undo stack, installers,
+  HEIC on Windows.
 
 ## Open items
 

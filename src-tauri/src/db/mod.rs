@@ -1,5 +1,6 @@
 pub mod events;
 pub mod families;
+pub mod media;
 pub mod people;
 pub mod schema;
 

@@ -118,6 +118,10 @@ pub const MIGRATIONS: &[&str] = &[
         value  TEXT NOT NULL
     );
     "#,
+    // v2: photos can be removed with undo
+    r#"
+    ALTER TABLE media ADD COLUMN deleted_at TEXT;
+    "#,
 ];
 
 pub const CURRENT_VERSION: i32 = MIGRATIONS.len() as i32;

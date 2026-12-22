@@ -1,15 +1,15 @@
 //! Every operation the UI can perform. The frontend never touches SQL.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::backup;
 use crate::dates::{parse_date, ParsedDate};
-use crate::db::{events, families, people, Database};
+use crate::db::{events, families, media, people, Database};
 use crate::error::{AppError, AppResult};
-use crate::models::{Event, EventInput, Family, Person, PersonDetail, PersonInput, PersonSummary, TreeGraph, TreeInfo};
+use crate::models::{Event, EventInput, Family, MediaInfo, Person, PersonDetail, PersonInput, PersonSummary, TreeGraph, TreeInfo};
 use crate::settings::{self, AppSettings};
 
 #[derive(Default)]
@@ -326,4 +326,94 @@ pub fn event_kinds(owner_type: String) -> Vec<&'static str> {
 #[tauri::command]
 pub fn preview_date(text: String) -> ParsedDate {
     parse_date(&text)
+}
+
+// ---------- photos ----------
+
+#[derive(Debug, serde::Serialize)]
+pub struct AddPhotosResult {
+    pub added: Vec<MediaInfo>,
+    /// Human-readable reasons for files that could not be added.
+    pub failed: Vec<String>,
+}
+
+/// Decode and resize off the main thread, then store everything in one transaction.
+#[tauri::command]
+pub async fn add_photos(app: AppHandle, owner_type: String, owner_id: i64, paths: Vec<String>) -> AppResult<AddPhotosResult> {
+    let processed = tauri::async_runtime::spawn_blocking(move || {
+        paths.iter().map(|p| crate::media::process_file(Path::new(p))).collect::<Vec<_>>()
+    })
+    .await
+    .map_err(|e| AppError::Other(e.to_string()))?;
+
+    let state = app.state::<AppState>();
+    with_db(&state, |db| {
+        let mut added = Vec::new();
+        let mut failed = Vec::new();
+        for result in processed {
+            match result {
+                Ok(img) => {
+                    let id = media::insert(&db.conn, &img)?;
+                    media::link(&db.conn, id, &owner_type, owner_id)?;
+                    added.push(media::get(&db.conn, id)?);
+                }
+                Err(e) => failed.push(e.to_string()),
+            }
+        }
+        if added.is_empty() && !failed.is_empty() {
+            return Err(AppError::Invalid(failed.join("\n")));
+        }
+        Ok(AddPhotosResult { added, failed })
+    })
+}
+
+#[tauri::command]
+pub fn list_media(state: State<'_, AppState>, owner_type: String, owner_id: i64) -> AppResult<Vec<MediaInfo>> {
+    with_db(&state, |db| media::list_for(&db.conn, &owner_type, owner_id))
+}
+
+/// Raw JPEG bytes; the UI turns them into an object URL.
+#[tauri::command]
+pub fn media_bytes(state: State<'_, AppState>, id: i64, thumbnail: bool) -> AppResult<tauri::ipc::Response> {
+    with_db(&state, |db| {
+        let (bytes, _mime) = media::bytes(&db.conn, id, thumbnail)?;
+        Ok(tauri::ipc::Response::new(bytes))
+    })
+}
+
+#[tauri::command]
+pub fn update_media(state: State<'_, AppState>, id: i64, caption: String, date_text: String) -> AppResult<MediaInfo> {
+    with_db(&state, |db| {
+        media::update(&db.conn, id, &caption, &date_text)?;
+        media::get(&db.conn, id)
+    })
+}
+
+#[tauri::command]
+pub fn unlink_media(state: State<'_, AppState>, id: i64, owner_type: String, owner_id: i64) -> AppResult<()> {
+    with_db(&state, |db| media::unlink(&db.conn, id, &owner_type, owner_id))
+}
+
+#[tauri::command]
+pub fn restore_media(state: State<'_, AppState>, id: i64, owner_type: String, owner_id: i64) -> AppResult<()> {
+    with_db(&state, |db| media::restore(&db.conn, id, &owner_type, owner_id))
+}
+
+#[tauri::command]
+pub fn set_profile_photo(state: State<'_, AppState>, person_id: i64, media_id: Option<i64>) -> AppResult<()> {
+    with_db(&state, |db| media::set_profile(&db.conn, person_id, media_id))
+}
+
+/// Save the stored copy of a photo to a file the user chose.
+#[tauri::command]
+pub fn export_media(state: State<'_, AppState>, id: i64, dest: String) -> AppResult<()> {
+    with_db(&state, |db| {
+        let (bytes, _mime) = media::bytes(&db.conn, id, false)?;
+        let mut path = PathBuf::from(dest);
+        if path.extension().is_none() {
+            path.set_extension("jpg");
+        }
+        std::fs::write(path, bytes)?;
+        Ok(())
+    })
 }

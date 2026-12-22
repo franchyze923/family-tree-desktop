@@ -169,6 +169,15 @@ export function fullName(p: { given_names: string; surname: string }): string {
   return [p.given_names, p.surname].filter(Boolean).join(" ") || "(no name)";
 }
 
+/** Full name, or first given name plus surname when the full form is too long for a chart box. */
+export function shortName(p: { given_names: string; surname: string }, max: number): string {
+  const full = fullName(p);
+  if (full.length <= max) return full;
+  const first = p.given_names.trim().split(/\s+/)[0] ?? "";
+  const short = [first, p.surname].filter(Boolean).join(" ");
+  return short.length <= max ? short : short.slice(0, max - 1).trimEnd() + "…";
+}
+
 export function lifeSpan(p: PersonSummary): string {
   const b = p.birth_display;
   const d = p.death_display || (p.is_living ? "" : "?");
@@ -216,3 +225,29 @@ export interface GraphFamily {
 export interface TreeGraph { people: PersonSummary[]; families: GraphFamily[] }
 
 export const treeGraph = () => invoke<TreeGraph>("tree_graph");
+
+// ---------- photos ----------
+
+export interface MediaInfo {
+  id: number;
+  caption: string;
+  date_text: string;
+  date_display: string;
+  width: number;
+  height: number;
+  mime: string;
+  created_at: string;
+}
+export interface AddPhotosResult { added: MediaInfo[]; failed: string[] }
+export type MediaOwner = "person" | "family" | "event";
+
+export const photos = {
+  add: (ownerType: MediaOwner, ownerId: number, paths: string[]) => invoke<AddPhotosResult>("add_photos", { ownerType, ownerId, paths }),
+  list: (ownerType: MediaOwner, ownerId: number) => invoke<MediaInfo[]>("list_media", { ownerType, ownerId }),
+  bytes: (id: number, thumbnail: boolean) => invoke<ArrayBuffer>("media_bytes", { id, thumbnail }),
+  update: (id: number, caption: string, dateText: string) => invoke<MediaInfo>("update_media", { id, caption, dateText }),
+  unlink: (id: number, ownerType: MediaOwner, ownerId: number) => invoke<void>("unlink_media", { id, ownerType, ownerId }),
+  restore: (id: number, ownerType: MediaOwner, ownerId: number) => invoke<void>("restore_media", { id, ownerType, ownerId }),
+  setProfile: (personId: number, mediaId: number | null) => invoke<void>("set_profile_photo", { personId, mediaId }),
+  export: (id: number, dest: string) => invoke<void>("export_media", { id, dest }),
+};

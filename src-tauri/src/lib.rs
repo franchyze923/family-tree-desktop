@@ -3,6 +3,7 @@ mod commands;
 mod dates;
 mod db;
 mod error;
+mod media;
 mod models;
 mod settings;
 
@@ -44,6 +45,14 @@ pub fn run() {
             commands::delete_event,
             commands::event_kinds,
             commands::preview_date,
+            commands::add_photos,
+            commands::list_media,
+            commands::media_bytes,
+            commands::update_media,
+            commands::unlink_media,
+            commands::restore_media,
+            commands::set_profile_photo,
+            commands::export_media,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

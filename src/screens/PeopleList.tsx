@@ -46,7 +46,7 @@ export function PeopleList({ refreshKey, onOpenPerson, onChanged, onError }: {
           {people.map((p) => (
             <li key={p.id}>
               <button onClick={() => onOpenPerson(p.id)}>
-                <Avatar sex={p.sex} name={fullName(p)} />
+                <Avatar sex={p.sex} name={fullName(p)} mediaId={p.profile_media_id} />
                 <span className="name">{fullName(p)}</span>
                 <span className="years">{lifeSpan(p)}</span>
               </button>

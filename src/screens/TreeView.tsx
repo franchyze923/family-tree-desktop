@@ -1,8 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fullName, lifeSpan, PersonSummary, TreeGraph, treeGraph } from "../lib/api";
+import { fullName, lifeSpan, PersonSummary, shortName, TreeGraph, treeGraph } from "../lib/api";
 import { BOX_H, BOX_W, layoutTree } from "../lib/layout";
+import { usePhotoUrl } from "../lib/photos";
 
 const ZOOMS = [0.5, 0.65, 0.8, 1, 1.25, 1.5];
+
+const PHOTO_D = 44;
+
+function BoxPhoto({ mediaId, clipId }: { mediaId: number; clipId: string }) {
+  const url = usePhotoUrl(mediaId, "thumb");
+  if (!url) return null;
+  return (
+    <>
+      <clipPath id={clipId}><circle cx={9 + PHOTO_D / 2} cy={BOX_H / 2} r={PHOTO_D / 2} /></clipPath>
+      <image href={url} x={9} y={(BOX_H - PHOTO_D) / 2} width={PHOTO_D} height={PHOTO_D} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clipId})`} />
+    </>
+  );
+}
 
 function truncate(s: string, max: number) {
   return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s;
@@ -83,8 +97,19 @@ export function TreeView({ focusId, refreshKey, onFocusChange, onOpenPerson, onE
             >
               <title>{fullName(b.person)}{lifeSpan(b.person) ? `, ${lifeSpan(b.person)}` : ""}. {b.focus ? "Click to open details." : "Click to centre the tree here."}</title>
               <rect width={BOX_W} height={BOX_H} rx={8} />
-              <text className="name" x={BOX_W / 2} y={26} textAnchor="middle">{truncate(fullName(b.person), 22)}</text>
-              <text className="years" x={BOX_W / 2} y={47} textAnchor="middle">{truncate(lifeSpan(b.person), 28)}</text>
+              {b.person.profile_media_id != null && <BoxPhoto mediaId={b.person.profile_media_id} clipId={`clip-${b.person.id}-${Math.round(b.x)}-${Math.round(b.y)}`} />}
+              {(() => {
+                const hasPhoto = b.person.profile_media_id != null;
+                const left = hasPhoto ? 9 + PHOTO_D + 8 : 0;
+                const cx = left + (BOX_W - left) / 2;
+                const maxChars = hasPhoto ? 17 : 25;
+                return (
+                  <>
+                    <text className="name" x={cx} y={26} textAnchor="middle">{shortName(b.person, maxChars)}</text>
+                    <text className="years" x={cx} y={47} textAnchor="middle">{truncate(lifeSpan(b.person), hasPhoto ? 20 : 30)}</text>
+                  </>
+                );
+              })()}
             </g>
           ))}
         </svg>
