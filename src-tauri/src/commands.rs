@@ -471,7 +471,19 @@ pub async fn find_missing_photos(app: AppHandle, media_dir: String) -> AppResult
         state.import_skip_photos.store(false, Ordering::Relaxed);
         let emit = |p: crate::gedcom::ImportProgress| { let _ = app.emit("import-progress", p); };
         let control = crate::gedcom::ImportControl { progress: &emit, cancel: &state.import_cancel, skip_photos: &state.import_skip_photos };
-        with_db(&state, |db| crate::gedcom::find_missing_photos(db, Path::new(&media_dir), &control))
+        with_db(&state, |db| {
+            let result = crate::gedcom::find_missing_photos(db, Path::new(&media_dir), &control)?;
+            // Keep the stored import report in step: photos found now move from "not found" to "found".
+            if let Some(json) = db.get_setting("last_import_report")? {
+                if let Ok(mut report) = serde_json::from_str::<crate::gedcom::ImportReport>(&json) {
+                    report.absorb_search(&result);
+                    if let Ok(json) = serde_json::to_string(&report) {
+                        let _ = db.set_setting("last_import_report", &json);
+                    }
+                }
+            }
+            Ok(result)
+        })
     })
     .await
     .map_err(|e| AppError::Other(e.to_string()))?

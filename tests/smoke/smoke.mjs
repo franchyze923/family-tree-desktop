@@ -111,6 +111,9 @@ await page.waitForFunction(() => [...document.querySelectorAll('dialog[open] h2'
 console.log('search result:', await page.$eval('dialog[open] .report > p', e => e.textContent));
 await shot('6f-search-result');
 await clickText('dialog[open] .dialog-foot button', 'Done');
+await page.waitForFunction(() => [...document.querySelectorAll('dialog[open] h2')].some(h => h.textContent === 'Import finished'));
+console.log('back on import report, photos row:', await page.$$eval('dialog[open] .facts tr', rows => rows.map(r => r.textContent).find(t => t.startsWith('Photos'))));
+await clickText('dialog[open] .dialog-foot button', 'Done');
 await page.waitForFunction(() => document.querySelectorAll('.person-row').length === 7);
 console.log('people after import:', await page.$$eval('.person-row .name', els => els.length));
 console.log('missing button:', await page.$$eval('.list-tools .btn', els => els.map(e => e.textContent)));

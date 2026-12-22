@@ -137,6 +137,28 @@ pub fn import_text(db: &Database, text: &str, base_dir: Option<&Path>, media_dir
     Ok(report)
 }
 
+impl ImportReport {
+    /// Fold a later "look in another folder" result into this report: each photo found
+    /// is removed from the not-found list (matched by person and file name) and added
+    /// to the found list, and the counts follow.
+    pub fn absorb_search(&mut self, search: &PhotoSearchReport) {
+        for f in &search.found {
+            let wanted = Path::new(&f.file).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            if let Some(pos) = self.photos_not_found.iter().position(|nf| {
+                nf.person == f.person && Path::new(&nf.file.replace('\\', "/")).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default() == wanted
+            }) {
+                self.photos_not_found.remove(pos);
+                self.photos_missing = self.photos_missing.saturating_sub(1);
+            }
+            self.photos_added += 1;
+            if f.reason.contains("already stored") {
+                self.photos_deduplicated += 1;
+            }
+            self.photos_found.push(PhotoOutcome { person: f.person.clone(), file: f.file.clone(), reason: join_notes(&f.reason, &format!("found later in {}", search.folder)) });
+        }
+    }
+}
+
 /// Result of looking for the still-missing photos in another folder.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct PhotoSearchReport {
@@ -1089,6 +1111,30 @@ mod tests {
         let again = find_missing_photos(&db, &dir, &silent()).unwrap();
         assert_eq!((again.found.len(), again.remaining), (0, 1));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_later_search_is_folded_into_the_import_report() {
+        let mut report = ImportReport {
+            photos_missing: 2,
+            photos_not_found: vec![
+                PhotoOutcome { person: "Ann Lee".into(), file: "Z:\\Media\\ann.jpg".into(), reason: "not found".into() },
+                PhotoOutcome { person: "Bob Lee".into(), file: "Z:\\Media\\bob.jpg".into(), reason: "not found".into() },
+            ],
+            ..Default::default()
+        };
+        let search = PhotoSearchReport {
+            folder: "/Volumes/Share/Pictures".into(),
+            found: vec![PhotoOutcome { person: "Ann Lee".into(), file: "/Volumes/Share/Pictures/old/ANN.JPG".into(), reason: String::new() }],
+            not_found: vec![],
+            remaining: 1,
+        };
+        report.absorb_search(&search);
+        assert_eq!((report.photos_added, report.photos_missing), (1, 1));
+        assert_eq!(report.photos_not_found.len(), 1);
+        assert_eq!(report.photos_not_found[0].person, "Bob Lee");
+        assert_eq!(report.photos_found.len(), 1);
+        assert!(report.photos_found[0].reason.contains("found later in /Volumes/Share/Pictures"));
     }
 
     #[test]

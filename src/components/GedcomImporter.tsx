@@ -51,7 +51,14 @@ export function GedcomImporter({ mode, className, label, peopleCount, onImported
   };
   const [finderOpen, setFinderOpen] = useState(false);
   const finderStart = () => setFinderOpen(true);
-  const finderDone = () => { setFinderOpen(false); finish(); };
+  const finderDone = async () => {
+    // Back to the import report, refreshed with whatever the search found.
+    try {
+      const updated = await gedcom.lastReport();
+      setStage((st) => (st.name === "done" && updated ? { ...st, report: updated } : st));
+    } catch { /* keep the report we have */ }
+    setFinderOpen(false);
+  };
 
   const stop = async (action: "cancel" | "skip_photos") => {
     setStopping(action);
