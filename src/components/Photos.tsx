@@ -2,10 +2,39 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { MediaInfo, MediaOwner, photos } from "../lib/api";
 import { usePhotoUrl } from "../lib/photos";
-import { Dialog } from "./ui";
+import { Avatar, Dialog } from "./ui";
 import { DateHint } from "./PersonForm";
 
 export const PHOTO_FILTER = [{ name: "Photos", extensions: ["jpg", "jpeg", "png", "heic", "heif", "gif", "webp", "tif", "tiff", "bmp"] }];
+
+/** Pick one photo, attach it to the person and make it their profile photo. Returns the media id, or null if cancelled. */
+export async function pickProfilePhoto(personId: number): Promise<number | null> {
+  const picked = await open({ title: "Choose a photo", multiple: false, directory: false, filters: PHOTO_FILTER });
+  if (!picked) return null;
+  const path = Array.isArray(picked) ? picked[0] : picked;
+  const result = await photos.add("person", personId, [path]);
+  const added = result.added[0];
+  if (!added) return null;
+  await photos.setProfile(personId, added.id);
+  return added.id;
+}
+
+/** The initial circle as a button that uploads a profile photo. */
+export function AvatarButton({ person, size, busy, onClick }: {
+  person: { given_names: string; surname: string; sex: string; profile_media_id: number | null };
+  size?: "lg";
+  busy?: boolean;
+  onClick: () => void;
+}) {
+  const name = [person.given_names, person.surname].filter(Boolean).join(" ") || "this person";
+  const label = person.profile_media_id ? `Change ${name}'s photo` : `Add a photo of ${name}`;
+  return (
+    <button className={`avatar-btn ${size ?? ""} ${busy ? "busy" : ""}`} onClick={(e) => { e.stopPropagation(); onClick(); }} disabled={busy} title={label} aria-label={label}>
+      <Avatar sex={person.sex} name={name} size={size} mediaId={person.profile_media_id} />
+      <span className="avatar-badge" aria-hidden="true">📷</span>
+    </button>
+  );
+}
 
 function Thumb({ media, onClick, isProfile }: { media: MediaInfo; onClick: () => void; isProfile: boolean }) {
   const url = usePhotoUrl(media.id, "thumb");

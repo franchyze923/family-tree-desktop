@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, emptyNewPerson, fullName, lifeSpan, NewPerson, PersonSummary } from "../lib/api";
-import { Avatar, Dialog } from "../components/ui";
+import { Dialog } from "../components/ui";
 import { PersonForm } from "../components/PersonForm";
+import { AvatarButton, pickProfilePhoto } from "../components/Photos";
 
 export function PeopleList({ refreshKey, onOpenPerson, onChanged, onError }: {
   refreshKey: number;
@@ -14,10 +15,20 @@ export function PeopleList({ refreshKey, onOpenPerson, onChanged, onError }: {
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<NewPerson>(emptyNewPerson());
   const [busy, setBusy] = useState(false);
+  const [uploadingId, setUploadingId] = useState<number | null>(null);
 
+  const load = () => api.listPeople(query).then(setPeople).catch(onError);
   useEffect(() => {
     api.listPeople(query).then(setPeople).catch(onError);
   }, [query, refreshKey, onError]);
+
+  const uploadFor = async (personId: number) => {
+    try {
+      setUploadingId(personId);
+      const mediaId = await pickProfilePhoto(personId);
+      if (mediaId != null) { await load(); onChanged(); }
+    } catch (e) { onError(e); } finally { setUploadingId(null); }
+  };
 
   const add = async () => {
     setBusy(true);
@@ -44,9 +55,9 @@ export function PeopleList({ refreshKey, onOpenPerson, onChanged, onError }: {
       ) : (
         <ul className="people">
           {people.map((p) => (
-            <li key={p.id}>
-              <button onClick={() => onOpenPerson(p.id)}>
-                <Avatar sex={p.sex} name={fullName(p)} mediaId={p.profile_media_id} />
+            <li key={p.id} className="person-row">
+              <AvatarButton person={p} busy={uploadingId === p.id} onClick={() => uploadFor(p.id)} />
+              <button className="person-open" onClick={() => onOpenPerson(p.id)}>
                 <span className="name">{fullName(p)}</span>
                 <span className="years">{lifeSpan(p)}</span>
               </button>

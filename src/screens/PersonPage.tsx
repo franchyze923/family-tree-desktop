@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
 import {
-  api, EventInput, factLabel, Family, FactEvent, fullName, lifeSpan, NewPerson, PersonDetail, PersonRef, PersonSummary, photos,
+  api, EventInput, factLabel, Family, FactEvent, fullName, lifeSpan, NewPerson, PersonDetail, PersonRef, PersonSummary,
 } from "../lib/api";
 import { Avatar, Dialog } from "../components/ui";
 import { PersonForm } from "../components/PersonForm";
 import { PersonPicker, sexDefaultFor } from "../components/PersonPicker";
 import { FactDialog } from "../components/FactDialog";
-import { PhotoSection, PHOTO_FILTER } from "../components/Photos";
+import { AvatarButton, PhotoSection, pickProfilePhoto } from "../components/Photos";
 
 type Picker =
   | { kind: "parent"; role: "father" | "mother" }
@@ -33,17 +32,12 @@ export function PersonPage({ id, onOpenPerson, onShowTree, onDeleted, onChanged,
   const [uploading, setUploading] = useState(false);
 
   /** Click on the big circle: pick one photo, attach it and make it the profile photo. */
-  const pickProfilePhoto = async () => {
+  const uploadProfilePhoto = async () => {
     try {
-      const picked = await open({ title: "Choose a photo", multiple: false, directory: false, filters: PHOTO_FILTER });
-      if (!picked) return;
-      const path = Array.isArray(picked) ? picked[0] : picked;
       setUploading(true);
-      const result = await photos.add("person", id, [path]);
-      const added = result.added[0];
-      if (!added) return;
-      await photos.setProfile(id, added.id);
-      setDetail((d) => (d ? { ...d, person: { ...d.person, profile_media_id: added.id } } : d));
+      const mediaId = await pickProfilePhoto(id);
+      if (mediaId == null) return;
+      setDetail((d) => (d ? { ...d, person: { ...d.person, profile_media_id: mediaId } } : d));
       setPhotoKey((k) => k + 1);
       onChanged();
       notify("Profile photo set.");
@@ -141,16 +135,7 @@ export function PersonPage({ id, onOpenPerson, onShowTree, onDeleted, onChanged,
   return (
     <div className="content narrow">
       <div className="person-head">
-        <button
-          className={`avatar-btn ${uploading ? "busy" : ""}`}
-          onClick={pickProfilePhoto}
-          disabled={uploading}
-          title={person.profile_media_id ? `Change ${name}'s photo` : `Add a photo of ${name}`}
-          aria-label={person.profile_media_id ? `Change ${name}'s photo` : `Add a photo of ${name}`}
-        >
-          <Avatar sex={person.sex} name={name} size="lg" mediaId={person.profile_media_id} />
-          <span className="avatar-badge" aria-hidden="true">📷</span>
-        </button>
+        <AvatarButton person={person} size="lg" busy={uploading} onClick={uploadProfilePhoto} />
         <div>
           <h1>{name}{person.nickname ? <span className="sub"> “{person.nickname}”</span> : null}</h1>
           <div className="sub">

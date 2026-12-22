@@ -82,8 +82,13 @@ console.log('tree centred on:', await page.$eval('.tree-bar strong', e => e.text
 await clickText('.tree-box.focus', 'Robert'); await page.waitForSelector('.person-head'); // focus box opens details
 console.log('opened:', await page.$eval('.person-head h1', e => e.textContent));
 
-// Back to people list
-await clickText('.toolbar button', 'People'); await page.waitForSelector('.people'); await shot('6-people-list');
+// Back to people list; set Mary's photo from the list circle
+await clickText('.toolbar button', 'People'); await page.waitForSelector('.people');
+const maryRow = await page.evaluateHandle(() => [...document.querySelectorAll('.person-row')].find(r => r.textContent.includes('Mary Smith')));
+await (await maryRow.asElement().$('.avatar-btn')).click();
+await page.waitForFunction(() => [...document.querySelectorAll('.person-row')].find(r => r.textContent.includes('Mary Smith'))?.querySelector('.avatar.has-photo img'));
+console.log('list circle set Mary photo: true');
+await shot('6-people-list');
 // Search
 await page.type('.search input', 'eliz'); await new Promise(r => setTimeout(r, 200));
 const names = await page.$$eval('.people .name', els => els.map(e => e.textContent));

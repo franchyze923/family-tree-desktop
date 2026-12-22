@@ -93,6 +93,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
   width: 100%; text-align: left; padding: 0.6rem 1rem; border: none; background: none; cursor: pointer;
 }
 .people button:hover, .people button:focus-visible { background: var(--accent-soft); outline: none; }
+.people .person-row { display: flex; align-items: center; gap: 0.75rem; padding-left: 1rem; }
+.people .person-row .avatar-btn { margin: 0.4rem 0; }
+.people .person-row .avatar-btn .avatar-badge { width: 1.25rem; height: 1.25rem; font-size: 0.65rem; right: -0.3rem; bottom: -0.3rem; }
+.people .person-open { grid-template-columns: 1fr auto; padding-left: 0; }
 .people .name { font-weight: 600; }
 .people .years { color: var(--muted); }
 .empty { color: var(--muted); padding: 2rem; text-align: center; }
