@@ -145,3 +145,5 @@ and response. Undo is implemented in Rust as an inverse-operation stack.
 - Final app name and `.ftree` extension name
 - Apple Developer account for signing
 - Where the update feed lives (GitHub Releases is the easy default)
+- **GEDCOM import** (Dec 2026): 5.5/5.5.1, encodings incl. ANSEL, people/families/events/notes/photos-next-to-file. Sources skipped. Tested against a Legacy 10 export (3.6k people) by the user.
+- **To find out** (Dec 2026): research list. Backend `db/research.rs` computes gaps per person (birth date/place, death date/place + burial place for deceased, father, mother, marriage date/place once per family on partner1, photo). Per-tree on/off list in `setting.research_items`. `research_dismissal` table = "couldn't find this" with note; `person.research_notes`. Schema v3. UI: toolbar screen with filters (item, surname, birth/death place) + print; strip on person page where each pill opens the right dialog (fact with preset kind, parent picker, photo picker) and ✕ dismisses.

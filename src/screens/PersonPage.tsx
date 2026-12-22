@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  api, EventInput, factLabel, Family, FactEvent, fullName, lifeSpan, NewPerson, PersonDetail, PersonRef, PersonSummary,
+  api, EventInput, factLabel, Family, FactEvent, fullName, Gap, lifeSpan, NewPerson, PersonDetail, PersonRef, PersonSummary, research,
 } from "../lib/api";
+import { ResearchStrip } from "../components/Research";
 import { Avatar, Dialog } from "../components/ui";
 import { PersonForm } from "../components/PersonForm";
 import { PersonPicker, sexDefaultFor } from "../components/PersonPicker";
@@ -13,8 +14,10 @@ type Picker =
   | { kind: "spouse" }
   | { kind: "child"; familyId: number | null; otherParent: PersonSummary | null };
 
-export function PersonPage({ id, onOpenPerson, onShowTree, onDeleted, onChanged, onError, notify }: {
+export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onDeleted, onChanged, onError, notify }: {
   id: number;
+  /** A gap chosen on the "To find out" screen: open the matching dialog straight away. */
+  startGap?: Gap | null;
   onOpenPerson: (id: number) => void;
   onShowTree: (id: number) => void;
   onDeleted: (id: number, name: string) => void;
@@ -26,7 +29,8 @@ export function PersonPage({ id, onOpenPerson, onShowTree, onDeleted, onChanged,
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<NewPerson | null>(null);
   const [picker, setPicker] = useState<Picker | null>(null);
-  const [fact, setFact] = useState<{ owner: "person" | "family"; ownerId: number; existing: FactEvent | null } | null>(null);
+  const [fact, setFact] = useState<{ owner: "person" | "family"; ownerId: number; existing: FactEvent | null; presetKind?: string } | null>(null);
+  const [photosOpen, setPhotosOpen] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [photoKey, setPhotoKey] = useState(0);
   const [uploading, setUploading] = useState(false);
@@ -46,6 +50,45 @@ export function PersonPage({ id, onOpenPerson, onShowTree, onDeleted, onChanged,
 
   const load = useCallback(() => api.getPerson(id).then(setDetail).catch(onError), [id, onError]);
   useEffect(() => { load(); }, [load]);
+
+  /** Jump to the right dialog for a missing item. */
+  const fillGap = useCallback((g: Gap, d: PersonDetail) => {
+    const existingOf = (kind: string) => d.events.find((e) => e.kind === kind) ?? null;
+    switch (g.item) {
+      case "birth_date": case "birth_place":
+        setFact({ owner: "person", ownerId: id, existing: existingOf("birth"), presetKind: "birth" }); break;
+      case "death_date": case "death_place":
+        setFact({ owner: "person", ownerId: id, existing: existingOf("death"), presetKind: "death" }); break;
+      case "burial_place":
+        setFact({ owner: "person", ownerId: id, existing: existingOf("burial"), presetKind: "burial" }); break;
+      case "father": setPicker({ kind: "parent", role: "father" }); break;
+      case "mother": setPicker({ kind: "parent", role: "mother" }); break;
+      case "marriage_date": case "marriage_place": {
+        const fam = d.families.find((f) => f.id === g.family_id);
+        if (fam) setFact({ owner: "family", ownerId: fam.id, existing: fam.events.find((e) => e.kind === "marriage") ?? null, presetKind: "marriage" });
+        break;
+      }
+      case "photo": setPhotosOpen((n) => n + 1); break;
+    }
+  }, [id]);
+  const startedGap = useRef<string | null>(null);
+  useEffect(() => {
+    if (detail && startGap && startedGap.current !== startGap.key) { startedGap.current = startGap.key; fillGap(startGap, detail); }
+  }, [detail, startGap, fillGap]);
+
+  const dismissGap = async (g: Gap, note: string) => {
+    try { setDetail(await research.dismiss(id, g.key, note)); onChanged(); } catch (e) { onError(e); }
+  };
+  const undismissGap = async (key: string) => {
+    try { setDetail(await research.undismiss(id, key)); onChanged(); } catch (e) { onError(e); }
+  };
+  const researchTimer = useRef<number | undefined>(undefined);
+  const onResearchNotes = (text: string) => {
+    if (!detail) return;
+    setDetail({ ...detail, person: { ...detail.person, research_notes: text } });
+    window.clearTimeout(researchTimer.current);
+    researchTimer.current = window.setTimeout(() => research.updateNotes(id, text).catch(onError), 600);
+  };
 
   const refresh = (d?: PersonDetail) => { if (d) setDetail(d); else load(); onChanged(); };
 
@@ -151,6 +194,8 @@ export function PersonPage({ id, onOpenPerson, onShowTree, onDeleted, onChanged,
         </div>
       </div>
 
+      <ResearchStrip gaps={detail.research.gaps} dismissed={detail.research.dismissed} onFill={(g) => fillGap(g, detail)} onDismiss={dismissGap} onUndismiss={undismissGap} />
+
       <div className="section">
         <div className="section-head">
           <h2>Parents</h2>
@@ -228,6 +273,7 @@ export function PersonPage({ id, onOpenPerson, onShowTree, onDeleted, onChanged,
 
       <PhotoSection
         key={photoKey}
+        openPickerSignal={photosOpen}
         ownerType="person"
         ownerId={id}
         profileMediaId={person.profile_media_id}
@@ -240,6 +286,13 @@ export function PersonPage({ id, onOpenPerson, onShowTree, onDeleted, onChanged,
         <div className="section-head"><h2>Notes</h2><span className="spacer" /><span className="muted">Saved automatically</span></div>
         <div className="section-body">
           <textarea className="notes" value={person.notes} onChange={(e) => onNotes(e.target.value)} placeholder="Stories, memories, anything worth remembering about this person…" />
+        </div>
+      </div>
+
+      <div className="section">
+        <div className="section-head"><h2>Research notes</h2><span className="spacer" /><span className="muted">Saved automatically</span></div>
+        <div className="section-body">
+          <textarea className="notes short" value={person.research_notes} onChange={(e) => onResearchNotes(e.target.value)} placeholder="Where you have looked, who you have asked, what to try next…" />
         </div>
       </div>
 
@@ -266,6 +319,7 @@ export function PersonPage({ id, onOpenPerson, onShowTree, onDeleted, onChanged,
         open={fact !== null}
         ownerType={fact?.owner ?? "person"}
         existing={fact?.existing ?? null}
+        presetKind={fact?.presetKind}
         onSave={saveFact}
         onDelete={fact?.existing ? deleteFact : undefined}
         onClose={() => setFact(null)}

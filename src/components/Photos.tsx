@@ -51,8 +51,10 @@ function Thumb({ media, onClick, isProfile }: { media: MediaInfo; onClick: () =>
  * Photo strip for a person or family: thumbnails, an Add button, and a viewer dialog
  * with caption, date, profile-photo and remove controls.
  */
-export function PhotoSection({ ownerType, ownerId, profileMediaId, onProfileChange, onError, notify }: {
+export function PhotoSection({ ownerType, ownerId, profileMediaId, openPickerSignal, onProfileChange, onError, notify }: {
   ownerType: MediaOwner;
+  /** Increment to open the "choose photos" dialog from outside. */
+  openPickerSignal?: number;
   ownerId: number;
   profileMediaId?: number | null;
   onProfileChange?: (mediaId: number | null) => void;
@@ -78,6 +80,10 @@ export function PhotoSection({ ownerType, ownerId, profileMediaId, onProfileChan
       else notify(result.added.length === 1 ? "Photo added." : `${result.added.length} photos added.`);
     } catch (e) { onError(e); } finally { setBusy(false); }
   };
+  const lastSignal = useRef(openPickerSignal ?? 0);
+  useEffect(() => {
+    if (openPickerSignal && openPickerSignal !== lastSignal.current) { lastSignal.current = openPickerSignal; add(); }
+  }, [openPickerSignal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const current = viewing != null ? items[viewing] : null;
 

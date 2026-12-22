@@ -13,6 +13,7 @@ pub struct Person {
     pub is_living: bool,
     pub profile_media_id: Option<i64>,
     pub notes: String,
+    pub research_notes: String,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -128,6 +129,50 @@ pub struct PersonDetail {
     pub parent_families: Vec<Family>,
     /// Families in which this person is a partner.
     pub families: Vec<Family>,
+    pub research: PersonResearch,
+}
+
+// ---------- research ("to find out") ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Gap {
+    pub person_id: i64,
+    /// e.g. "burial_place", "father", "marriage_date:12"
+    pub key: String,
+    /// e.g. "burial_place"
+    pub item: String,
+    pub label: String,
+    pub family_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Dismissal {
+    pub key: String,
+    pub label: String,
+    pub note: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PersonResearch {
+    pub gaps: Vec<Gap>,
+    pub dismissed: Vec<Dismissal>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResearchRow {
+    pub person: PersonSummary,
+    pub birth_place: String,
+    pub death_place: String,
+    pub gaps: Vec<Gap>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResearchReport {
+    pub rows: Vec<ResearchRow>,
+    pub total: usize,
+    /// Items switched on for this tree.
+    pub enabled: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -3,10 +3,12 @@ import { api, EventInput, FACT_LABELS, FactEvent } from "../lib/api";
 import { Dialog } from "./ui";
 import { DateHint } from "./PersonForm";
 
-export function FactDialog({ open, ownerType, existing, onSave, onDelete, onClose }: {
+export function FactDialog({ open, ownerType, existing, presetKind, onSave, onDelete, onClose }: {
   open: boolean;
   ownerType: "person" | "family";
   existing: FactEvent | null;
+  /** Kind to start with when adding (e.g. "burial" from the research strip). */
+  presetKind?: string;
   onSave: (input: EventInput) => Promise<void>;
   onDelete?: () => Promise<void>;
   onClose: () => void;
@@ -20,8 +22,8 @@ export function FactDialog({ open, ownerType, existing, onSave, onDelete, onClos
     api.eventKinds(ownerType).then(setKinds).catch(() => {});
     setInput(existing
       ? { kind: existing.kind, label: existing.label, date_text: existing.date_text, place: existing.place, description: existing.description, notes: existing.notes }
-      : { kind: ownerType === "family" ? "marriage" : "residence", label: "", date_text: "", place: "", description: "", notes: "" });
-  }, [open, ownerType, existing]);
+      : { kind: presetKind ?? (ownerType === "family" ? "marriage" : "residence"), label: "", date_text: "", place: "", description: "", notes: "" });
+  }, [open, ownerType, existing, presetKind]);
 
   const set = <K extends keyof EventInput>(k: K, v: EventInput[K]) => setInput({ ...input, [k]: v });
   const run = async (f: () => Promise<void>) => { setBusy(true); try { await f(); } finally { setBusy(false); } };

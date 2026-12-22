@@ -140,6 +140,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .family-block + .family-block { border-top: 1px dashed var(--line); margin-top: 0.75rem; padding-top: 0.75rem; }
 .family-title { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); margin-bottom: 0.5rem; }
 
+textarea.notes.short { min-height: 5rem; }
 textarea.notes { width: 100%; min-height: 8rem; padding: 0.6rem; border: 1px solid var(--line); border-radius: var(--radius); resize: vertical; background: #fffdf8; }
 
 /* Forms */
@@ -246,3 +247,53 @@ dialog.wide { width: min(70rem, 94vw); }
 .warnings { margin-top: 1rem; }
 .warnings summary { cursor: pointer; color: var(--accent-dark); font-weight: 600; }
 .warnings ul { max-height: 14rem; overflow: auto; padding-left: 1.2rem; color: var(--muted); font-size: 0.9rem; }
+
+/* Research: "still to find" strip and the To find out screen */
+.research-strip {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: -0.5rem 0 1.25rem;
+  padding: 0.6rem 0.9rem; background: #f6ecd4; border: 1px dashed var(--bark); border-radius: var(--radius);
+}
+.research-strip .strip-label { font-weight: 600; color: var(--bark); }
+.research-strip .strip-label.done { color: var(--accent-dark); }
+.gap { display: inline-flex; align-items: stretch; border: 1px solid var(--bark); border-radius: 999px; overflow: hidden; background: var(--panel); }
+.gap-fill {
+  border: none; background: var(--panel); color: var(--bark); font: inherit; font-weight: 600; padding: 0.25rem 0.7rem; cursor: pointer; min-height: 0;
+}
+.gap-fill:hover, .gap-fill:focus-visible { background: var(--accent-soft); color: var(--accent-dark); outline: none; }
+.gap .gap-x {
+  border: none; border-left: 1px solid var(--line); background: var(--panel); color: var(--muted); font: inherit; padding: 0 0.55rem; cursor: pointer; min-height: 0;
+}
+.gap .gap-x:hover, .gap .gap-x:focus-visible { background: #f3dcdc; color: var(--danger); outline: none; }
+.research-strip .dismissed { width: 100%; margin: 0.2rem 0 0; padding-left: 1.2rem; }
+.research-strip .dismissed li { padding: 0.15rem 0; }
+.research-strip .dismissed .what { font-weight: 600; }
+
+.research .research-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
+.research .research-head h1 { margin: 0; font-size: 1.7rem; color: var(--accent-dark); }
+.research .filters { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; margin-bottom: 1rem; }
+.research .filters label { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); font-weight: 600; }
+.research .filters select, .research .filters input {
+  font: inherit; font-weight: 400; color: var(--ink); padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); min-height: 2.6rem;
+}
+.research-rows { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.research-rows li { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.research-rows li:last-child { border-bottom: none; }
+.research-rows .person-open { display: flex; align-items: center; gap: 0.75rem; border: none; background: none; padding: 0.3rem 0; cursor: pointer; text-align: left; min-width: 16rem; flex: 1 1 16rem; }
+.research-rows .person-open:hover .name, .research-rows .person-open:focus-visible .name { text-decoration: underline; }
+.research-rows .who { display: flex; flex-direction: column; }
+.research-rows .name { font-weight: 600; }
+.research-rows .years { color: var(--muted); font-size: 0.9rem; }
+.research-rows .gaps { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; flex: 2 1 20rem; }
+.research-rows .gap-fill { border: 1px solid var(--bark); border-radius: 999px; }
+.checks { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 1.5rem; }
+.checks label { display: flex; align-items: center; gap: 0.5rem; }
+.checks input { width: 1.2rem; height: 1.2rem; }
+
+@media print {
+  .toolbar, .research .research-head .btn, .research .filters, .avatar { display: none !important; }
+  .content { overflow: visible; padding: 0; }
+  .research-rows { border: none; }
+  .research-rows li { break-inside: avoid; }
+  .research-rows .gap-fill { border: 1px solid #000; color: #000; background: none; }
+  body { background: #fff; }
+}

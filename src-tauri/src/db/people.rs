@@ -42,6 +42,7 @@ fn person_from_row(r: &Row) -> rusqlite::Result<Person> {
         is_living: r.get::<_, i64>("is_living")? != 0,
         profile_media_id: r.get("profile_media_id")?,
         notes: r.get("notes")?,
+        research_notes: r.get("research_notes")?,
         created_at: r.get("created_at")?,
         updated_at: r.get("updated_at")?,
     })
@@ -124,6 +125,11 @@ pub fn update(conn: &Connection, id: i64, input: &PersonInput) -> AppResult<()> 
     if changed == 0 {
         return Err(AppError::NotFound("That person is no longer in the tree.".into()));
     }
+    Ok(())
+}
+
+pub fn update_research_notes(conn: &Connection, id: i64, notes: &str) -> AppResult<()> {
+    conn.execute("UPDATE person SET research_notes=?1, updated_at=?2 WHERE id=?3", params![notes, now(), id])?;
     Ok(())
 }
 

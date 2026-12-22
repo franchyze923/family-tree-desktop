@@ -122,6 +122,17 @@ pub const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE media ADD COLUMN deleted_at TEXT;
     "#,
+    // v3: research list ("to find out"): per-person dismissed gaps and research notes
+    r#"
+    CREATE TABLE research_dismissal (
+        person_id   INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+        gap_key     TEXT    NOT NULL,
+        note        TEXT    NOT NULL DEFAULT '',
+        created_at  TEXT    NOT NULL,
+        PRIMARY KEY (person_id, gap_key)
+    );
+    ALTER TABLE person ADD COLUMN research_notes TEXT NOT NULL DEFAULT '';
+    "#,
 ];
 
 pub const CURRENT_VERSION: i32 = MIGRATIONS.len() as i32;

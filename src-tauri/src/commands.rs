@@ -7,9 +7,9 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::backup;
 use crate::dates::{parse_date, ParsedDate};
-use crate::db::{events, families, media, people, Database};
+use crate::db::{events, families, media, people, research, Database};
 use crate::error::{AppError, AppResult};
-use crate::models::{Event, EventInput, Family, MediaInfo, Person, PersonDetail, PersonInput, PersonSummary, TreeGraph, TreeInfo};
+use crate::models::{Event, EventInput, Family, MediaInfo, Person, PersonDetail, PersonInput, PersonSummary, ResearchReport, TreeGraph, TreeInfo};
 use crate::settings::{self, AppSettings};
 
 #[derive(Default)]
@@ -123,6 +123,7 @@ fn detail(db: &Database, id: i64) -> AppResult<PersonDetail> {
         events: events::list(&db.conn, "person", id)?,
         parent_families: families::for_child(&db.conn, id)?,
         families: families::for_partner(&db.conn, id)?,
+        research: research::for_person(&db.conn, id)?,
     })
 }
 
@@ -437,4 +438,42 @@ pub async fn import_gedcom(app: AppHandle, path: String) -> AppResult<crate::ged
     })
     .await
     .map_err(|e| AppError::Other(e.to_string()))?
+}
+
+// ---------- research ("to find out") ----------
+
+#[tauri::command]
+pub fn research_report(state: State<'_, AppState>) -> AppResult<ResearchReport> {
+    with_db(&state, |db| research::report(&db.conn))
+}
+
+#[tauri::command]
+pub fn research_items() -> Vec<(String, String)> {
+    research::ITEMS.iter().map(|(k, l)| (k.to_string(), l.to_string())).collect()
+}
+
+#[tauri::command]
+pub fn set_research_items(state: State<'_, AppState>, items: Vec<String>) -> AppResult<()> {
+    with_db(&state, |db| research::set_enabled_items(&db.conn, &items))
+}
+
+#[tauri::command]
+pub fn dismiss_gap(state: State<'_, AppState>, person_id: i64, key: String, note: String) -> AppResult<PersonDetail> {
+    with_db(&state, |db| {
+        research::dismiss(&db.conn, person_id, &key, &note)?;
+        detail(db, person_id)
+    })
+}
+
+#[tauri::command]
+pub fn undismiss_gap(state: State<'_, AppState>, person_id: i64, key: String) -> AppResult<PersonDetail> {
+    with_db(&state, |db| {
+        research::undismiss(&db.conn, person_id, &key)?;
+        detail(db, person_id)
+    })
+}
+
+#[tauri::command]
+pub fn update_research_notes(state: State<'_, AppState>, id: i64, notes: String) -> AppResult<()> {
+    with_db(&state, |db| people::update_research_notes(&db.conn, id, &notes))
 }

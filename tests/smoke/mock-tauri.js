@@ -11,12 +11,31 @@
   };
   const fam = (f) => ({ id: f.id, partner1: f.p1 ? summary(state.people.find(p => p.id === f.p1)) : null, partner2: f.p2 ? summary(state.people.find(p => p.id === f.p2)) : null,
     children: f.children.map(cid => ({ person: summary(state.people.find(p => p.id === cid)), relationship: 'biological', sort_order: 0 })), events: state.events.filter(e => e.owner_type === 'family' && e.owner_id === f.id), notes: '' });
+  const ITEMS = [['birth_date','Birth date'],['birth_place','Birth place'],['death_date','Death date'],['death_place','Death place'],['burial_place','Burial place'],['father','Father'],['mother','Mother'],['marriage_date','Marriage date'],['marriage_place','Marriage place'],['photo','Photo']];
+  state.dismissals = []; state.researchItems = ITEMS.map(i => i[0]);
+  const gapsFor = (p) => {
+    const ev = (k) => state.events.find(e => e.owner_type === 'person' && e.owner_id === p.id && e.kind === k);
+    const on = (k) => state.researchItems.includes(k);
+    const out = [];
+    const push = (key, family_id = null) => { if (state.dismissals.some(d => d.person_id === p.id && d.key === key)) return; const item = key.split(':')[0]; out.push({ person_id: p.id, key, item, label: ITEMS.find(i => i[0] === item)[1], family_id }); };
+    const b = ev('birth'); if (on('birth_date') && !b?.date_text) push('birth_date'); if (on('birth_place') && !b?.place) push('birth_place');
+    if (!p.is_living) { const d = ev('death'); if (on('death_date') && !d?.date_text) push('death_date'); if (on('death_place') && !d?.place) push('death_place'); if (on('burial_place') && !ev('burial')?.place) push('burial_place'); }
+    const pf = state.families.find(f => f.children.includes(p.id));
+    const sexOf = (id) => state.people.find(q => q.id === id)?.sex;
+    const n = pf ? [pf.p1, pf.p2].filter(Boolean).length : 0;
+    if (on('father') && n < 2 && !(pf && [pf.p1, pf.p2].some(x => sexOf(x) === 'male'))) push('father');
+    if (on('mother') && n < 2 && !(pf && [pf.p1, pf.p2].some(x => sexOf(x) === 'female'))) push('mother');
+    state.families.filter(f => f.p1 === p.id && f.p2).forEach(f => { const m = state.events.find(e => e.owner_type === 'family' && e.owner_id === f.id && e.kind === 'marriage'); if (on('marriage_date') && !m?.date_text) push('marriage_date:' + f.id, f.id); if (on('marriage_place') && !m?.place) push('marriage_place:' + f.id, f.id); });
+    if (on('photo') && !(state.links ?? []).some(l => l.owner_type === 'person' && l.owner_id === p.id)) push('photo');
+    return out;
+  };
+  const researchFor = (id) => ({ gaps: gapsFor(state.people.find(p => p.id === id)), dismissed: state.dismissals.filter(d => d.person_id === id).map(d => ({ key: d.key, label: ITEMS.find(i => i[0] === d.key.split(':')[0])[1], note: d.note, created_at: now() })) });
   const detail = (id) => {
     const person = state.people.find(p => p.id === id && !p.deleted);
     if (!person) throw 'That person is no longer in the tree.';
     return { person, events: state.events.filter(e => e.owner_type === 'person' && e.owner_id === id),
       parent_families: state.families.filter(f => f.children.includes(id)).map(fam),
-      families: state.families.filter(f => f.p1 === id || f.p2 === id).map(fam) };
+      families: state.families.filter(f => f.p1 === id || f.p2 === id).map(fam), research: researchFor(id) };
   };
   const addEvent = (owner_type, owner_id, input) => {
     const e = { id: nextId++, owner_type, owner_id, kind: input.kind, label: input.label ?? '', date_text: input.date_text ?? '', date_qualifier: 'exact', date_sort: null, date_sort_end: null,
@@ -25,7 +44,7 @@
   };
   const createPerson = (input) => {
     if (!input.given_names.trim() && !input.surname.trim()) throw 'Please enter at least a first name or a surname.';
-    const p = { id: nextId++, given_names: input.given_names, surname: input.surname, maiden_name: input.maiden_name ?? '', nickname: input.nickname ?? '', sex: input.sex, is_living: input.is_living, profile_media_id: null, notes: input.notes ?? '', created_at: now(), updated_at: now() };
+    const p = { id: nextId++, given_names: input.given_names, surname: input.surname, maiden_name: input.maiden_name ?? '', nickname: input.nickname ?? '', sex: input.sex, is_living: input.is_living, profile_media_id: null, notes: input.notes ?? '', research_notes: '', created_at: now(), updated_at: now() };
     state.people.push(p);
     if (input.birth_date || input.birth_place) addEvent('person', p.id, { kind: 'birth', date_text: input.birth_date, place: input.birth_place });
     if (!input.is_living && (input.death_date || input.death_place)) addEvent('person', p.id, { kind: 'death', date_text: input.death_date, place: input.death_place });
@@ -60,6 +79,12 @@
     make_backup: () => '/Users/test/Documents/Family Tree/Backups/Our Family 2026-12-22.ftree',
     list_people: ({ query }) => state.people.filter(p => !p.deleted && (p.given_names + ' ' + p.surname).toLowerCase().includes((query ?? '').toLowerCase())).map(summary),
     get_person: ({ id }) => detail(id),
+    research_report: () => { const rows = state.people.filter(p => !p.deleted).map(p => ({ person: summary(p), birth_place: state.events.find(e => e.owner_type === 'person' && e.owner_id === p.id && e.kind === 'birth')?.place ?? '', death_place: state.events.find(e => e.owner_type === 'person' && e.owner_id === p.id && e.kind === 'death')?.place ?? '', gaps: gapsFor(p) })).filter(r => r.gaps.length); return { rows, total: rows.reduce((n, r) => n + r.gaps.length, 0), enabled: state.researchItems }; },
+    research_items: () => ITEMS,
+    set_research_items: ({ items }) => { state.researchItems = items; },
+    dismiss_gap: ({ personId, key, note }) => { state.dismissals.push({ person_id: personId, key, note }); return detail(personId); },
+    undismiss_gap: ({ personId, key }) => { state.dismissals = state.dismissals.filter(d => !(d.person_id === personId && d.key === key)); return detail(personId); },
+    update_research_notes: ({ id, notes }) => { state.people.find(p => p.id === id).research_notes = notes; },
     tree_graph: () => ({ people: state.people.filter(p => !p.deleted).map(summary), families: state.families.map(f => ({ id: f.id, partner1_id: f.p1, partner2_id: f.p2, children: f.children.map(c => ({ person_id: c, relationship: 'biological' })), marriage_display: '' })) }),
     create_person: ({ input }) => createPerson(input),
     update_person: ({ id, input }) => { Object.assign(state.people.find(p => p.id === id), input); return detail(id); },

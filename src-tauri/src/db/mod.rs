@@ -2,6 +2,7 @@ pub mod events;
 pub mod families;
 pub mod media;
 pub mod people;
+pub mod research;
 pub mod schema;
 
 use std::path::{Path, PathBuf};

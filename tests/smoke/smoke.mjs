@@ -99,6 +99,33 @@ await clickText('dialog[open] .dialog-foot button', 'Done');
 await page.waitForFunction(() => document.querySelectorAll('.person-row').length === 7);
 console.log('people after import:', await page.$$eval('.person-row .name', els => els.length));
 
+// Research: strip on a person, dismiss with note, To find out screen, jump to a gap
+await clickText('.person-row .person-open', 'Robert Smith');
+await page.waitForSelector('.research-strip');
+console.log('robert gaps:', await page.$$eval('.research-strip .gap-fill', els => els.map(e => e.textContent)));
+await page.click('.research-strip .gap .gap-x'); await page.waitForSelector('dialog[open] #dnote');
+await page.type('dialog[open] #dnote', 'Checked the parish register, nothing.');
+await clickText('dialog[open] .dialog-foot button', "Mark as couldn't find");
+await page.waitForFunction(() => document.querySelector('.research-strip .btn.link')?.textContent.includes("couldn't find"));
+await shot('6d-person-strip');
+console.log('robert gaps after dismiss:', await page.$$eval('.research-strip .gap-fill', els => els.map(e => e.textContent)));
+await page.type('textarea.notes.short', 'Try the county office next.');
+await clickText('.toolbar .btn', 'To find out');
+await page.waitForSelector('.research-rows');
+await shot('6c-to-find-out');
+console.log('research head:', await page.$eval('.research-head .muted', e => e.textContent));
+await page.select('.research .filters select', 'burial_place');
+console.log('burial-only rows:', await page.$$eval('.research-rows li .name', els => els.map(e => e.textContent)));
+await clickText('.research-rows .gap-fill', 'Burial place');
+await page.waitForSelector('dialog[open] #kind');
+console.log('jumped to fact dialog with kind:', await page.$eval('dialog[open] #kind', e => e.value));
+await page.type('dialog[open] #fplace', 'Oak Hill Cemetery');
+await clickText('dialog[open] .dialog-foot button', 'Save');
+await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+console.log('gaps after burial saved:', await page.$$eval('.research-strip .gap-fill', els => els.map(e => e.textContent)));
+await clickText('.toolbar .btn', 'People');
+await page.waitForSelector('.person-row');
+
 // Search
 await page.type('.search input', 'eliz'); await new Promise(r => setTimeout(r, 200));
 const names = await page.$$eval('.people .name', els => els.map(e => e.textContent));

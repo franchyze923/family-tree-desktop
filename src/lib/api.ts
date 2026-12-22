@@ -40,6 +40,7 @@ export interface Person {
   is_living: boolean;
   profile_media_id: number | null;
   notes: string;
+  research_notes: string;
   created_at: string;
   updated_at: string;
 }
@@ -90,7 +91,25 @@ export interface PersonDetail {
   events: FactEvent[];
   parent_families: Family[];
   families: Family[];
+  research: PersonResearch;
 }
+
+// ---------- research ("to find out") ----------
+
+export type GapItem = "birth_date" | "birth_place" | "death_date" | "death_place" | "burial_place" | "father" | "mother" | "marriage_date" | "marriage_place" | "photo";
+export interface Gap { person_id: number; key: string; item: GapItem; label: string; family_id: number | null }
+export interface Dismissal { key: string; label: string; note: string; created_at: string }
+export interface PersonResearch { gaps: Gap[]; dismissed: Dismissal[] }
+export interface ResearchRow { person: PersonSummary; birth_place: string; death_place: string; gaps: Gap[] }
+export interface ResearchReport { rows: ResearchRow[]; total: number; enabled: string[] }
+export const research = {
+  report: () => invoke<ResearchReport>("research_report"),
+  items: () => invoke<[string, string][]>("research_items"),
+  setItems: (items: string[]) => invoke<void>("set_research_items", { items }),
+  dismiss: (personId: number, key: string, note: string) => invoke<PersonDetail>("dismiss_gap", { personId, key, note }),
+  undismiss: (personId: number, key: string) => invoke<PersonDetail>("undismiss_gap", { personId, key }),
+  updateNotes: (id: number, notes: string) => invoke<void>("update_research_notes", { id, notes }),
+};
 
 export interface NewPerson {
   given_names: string;

@@ -56,6 +56,12 @@ pub fn run() {
             commands::export_media,
             commands::preview_gedcom,
             commands::import_gedcom,
+            commands::research_report,
+            commands::research_items,
+            commands::set_research_items,
+            commands::dismiss_gap,
+            commands::undismiss_gap,
+            commands::update_research_notes,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
