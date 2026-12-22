@@ -349,6 +349,12 @@ function ProgressBody({ progress, matched, mediaDir }: { progress: ImportProgres
         <div className="bar indeterminate"><div className="fill" /></div>
       )}
       <p className="detail">{progress.detail}</p>
+      {progress.recent.length > 0 && (
+        <div className="recent" aria-label="Most recent photos found">
+          <div className="muted">{progress.phase === "indexing" ? "Just spotted:" : "Just added:"}</div>
+          <ul>{[...progress.recent].reverse().map((r, i) => <li key={`${r}-${i}`} className={i === 0 ? "newest" : ""}>{r}</li>)}</ul>
+        </div>
+      )}
       {progress.phase === "indexing" && mediaDir && (
         <p className="muted">Network folders can take a while: every folder is one trip to the drive. Nothing is hung as long as the counts keep changing. “Skip the photos” finishes the import without them.</p>
       )}

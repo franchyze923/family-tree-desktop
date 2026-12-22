@@ -4,7 +4,7 @@
 pub mod encoding;
 pub mod parser;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -56,6 +56,12 @@ pub struct ImportProgress {
     pub detail: String,
     /// Set once in the "matching" phase: how many referenced photos exist in the chosen folder.
     pub matched: Option<usize>,
+    /// While scanning: how many of the wanted photo names have been spotted so far.
+    #[serde(default)]
+    pub spotted: usize,
+    /// The last few photos spotted or added, newest last, so the user can see it working.
+    #[serde(default)]
+    pub recent: Vec<String>,
 }
 
 /// How the import talks back: a progress callback plus two flags the UI can raise.
@@ -67,7 +73,10 @@ pub struct ImportControl<'a> {
 
 impl ImportControl<'_> {
     fn report(&self, phase: &str, done: usize, total: usize, detail: impl Into<String>) {
-        (self.progress)(ImportProgress { phase: phase.into(), done, total, detail: detail.into(), matched: None });
+        (self.progress)(ImportProgress { phase: phase.into(), done, total, detail: detail.into(), matched: None, spotted: 0, recent: vec![] });
+    }
+    fn report_with(&self, phase: &str, done: usize, total: usize, detail: impl Into<String>, spotted: usize, recent: &VecDeque<String>) {
+        (self.progress)(ImportProgress { phase: phase.into(), done, total, detail: detail.into(), matched: None, spotted, recent: recent.iter().cloned().collect() });
     }
     fn cancelled(&self) -> bool {
         self.cancel.load(Ordering::Relaxed)
@@ -115,7 +124,10 @@ pub fn import_file(db: &Database, path: &Path, media_dir: Option<&Path>, control
 pub fn import_text(db: &Database, text: &str, base_dir: Option<&Path>, media_dir: Option<&Path>, control: &ImportControl) -> AppResult<ImportReport> {
     let roots = parser::parse(text);
     let index = match media_dir {
-        Some(dir) => index_folder(dir, control)?,
+        Some(dir) => {
+            let wanted = wanted_names(roots.iter().flat_map(|r| r.children_tagged("OBJE").chain(std::iter::once(r)).map(object_file)));
+            index_folder(dir, control, &wanted)?
+        }
         None => HashMap::new(),
     };
     let tx = db.conn.unchecked_transaction()?;
@@ -138,7 +150,9 @@ pub struct PhotoSearchReport {
 /// Each photo found is attached to its person; a profile photo is set if they have none.
 pub fn find_missing_photos(db: &Database, dir: &Path, control: &ImportControl) -> AppResult<PhotoSearchReport> {
     let pending = missing_photos::list_open(&db.conn)?;
-    let index = index_folder(dir, control)?;
+    let wanted = wanted_names(pending.iter().map(|m| m.file.clone()));
+    let index = index_folder(dir, control, &wanted)?;
+    let mut recent: VecDeque<String> = VecDeque::new();
     let mut report = PhotoSearchReport { folder: dir.display().to_string(), ..Default::default() };
     let total = pending.len();
     let resolved: Vec<(missing_photos::MissingPhoto, Option<(PathBuf, String)>)> = pending.into_iter().map(|m| { let hit = lookup(&index, &m.file); (m, hit) }).collect();
@@ -146,7 +160,7 @@ pub fn find_missing_photos(db: &Database, dir: &Path, control: &ImportControl) -
     (control.progress)(ImportProgress {
         phase: "matching".into(), done: 0, total,
         detail: if matched == 0 { format!("None of the {total} missing photos are in that folder.") } else { format!("Found {matched} of {total} missing photos.") },
-        matched: Some(matched),
+        matched: Some(matched), spotted: matched, recent: vec![],
     });
     let tx = db.conn.unchecked_transaction()?;
     for (i, (m, path)) in resolved.into_iter().enumerate() {
@@ -154,7 +168,7 @@ pub fn find_missing_photos(db: &Database, dir: &Path, control: &ImportControl) -
             return Err(cancelled_error());
         }
         if i % 5 == 0 {
-            control.report("photos", i, total, format!("Adding photos: {i} of {total}"));
+            control.report_with("photos", i, total, format!("Adding photos: {i} of {total}"), 0, &recent);
         }
         let Some((path, note)) = path else {
             report.not_found.push(PhotoOutcome { person: m.person_name, file: m.file, reason: "not found".into() });
@@ -169,11 +183,14 @@ pub fn find_missing_photos(db: &Database, dir: &Path, control: &ImportControl) -
             missing_photos::resolve(&tx, m.id)?;
             Ok(existed)
         }) {
-            Ok(existed) => report.found.push(PhotoOutcome {
-                person: m.person_name,
-                file: path.display().to_string(),
-                reason: join_notes(&note, if existed { "same picture as one already stored, linked instead of copied" } else { "" }),
-            }),
+            Ok(existed) => {
+                push_recent(&mut recent, format!("{} — {}", m.person_name, path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
+                report.found.push(PhotoOutcome {
+                    person: m.person_name,
+                    file: path.display().to_string(),
+                    reason: join_notes(&note, if existed { "same picture as one already stored, linked instead of copied" } else { "" }),
+                })
+            }
             Err(e) => report.not_found.push(PhotoOutcome { person: m.person_name, file: m.file, reason: format!("could not be read: {e}") }),
         }
     }
@@ -189,12 +206,40 @@ fn cancelled_error() -> AppError {
 
 type FileIndex = HashMap<String, Vec<PathBuf>>;
 
+const RECENT: usize = 8;
+
+fn push_recent(recent: &mut VecDeque<String>, item: String) {
+    if recent.len() == RECENT {
+        recent.pop_front();
+    }
+    recent.push_back(item);
+}
+
+/// Lower-cased file names of the photos we are hoping to find.
+fn wanted_names<'a>(files: impl Iterator<Item = String>) -> HashSet<String> {
+    files
+        .filter(|f| !f.trim().is_empty())
+        .filter_map(|f| Path::new(&f.replace('\\', "/")).file_name().map(|n| n.to_string_lossy().to_lowercase()))
+        .collect()
+}
+
 /// Every file under `dir`, keyed by lower-cased file name (all copies kept), so photos
 /// can be found wherever they were moved to. Capped so a huge drive cannot hang the import.
-fn index_folder(dir: &Path, control: &ImportControl) -> AppResult<FileIndex> {
+fn index_folder(dir: &Path, control: &ImportControl, wanted: &HashSet<String>) -> AppResult<FileIndex> {
     const MAX_FILES: usize = 200_000;
     let mut index: FileIndex = HashMap::new();
     let mut files = 0usize;
+    let mut spotted: HashSet<String> = HashSet::new();
+    let mut recent: VecDeque<String> = VecDeque::new();
+    let mut since_report = 0usize;
+    let looking_for = wanted.len();
+    let progress_line = |files: usize, folders: usize, spotted: usize, where_: String| {
+        if looking_for > 0 {
+            format!("{files} files in {folders} folders — spotted {spotted} of {looking_for} photos so far{where_}")
+        } else {
+            format!("{files} files in {folders} folders so far{where_}")
+        }
+    };
     let mut folders = 0usize;
     let mut stack = vec![dir.to_path_buf()];
     control.report("indexing", 0, 0, format!("Looking through {}", dir.display()));
@@ -206,9 +251,10 @@ fn index_folder(dir: &Path, control: &ImportControl) -> AppResult<FileIndex> {
             return Ok(HashMap::new());
         }
         folders += 1;
-        if folders % 5 == 0 {
+        if folders % 5 == 0 || since_report >= 10 {
+            since_report = 0;
             let shown = d.strip_prefix(dir).map(|r| r.to_path_buf()).unwrap_or_else(|_| d.clone());
-            control.report("indexing", files, folders, format!("{files} files in {folders} folders so far — in {}", shown.display()));
+            control.report_with("indexing", files, folders, progress_line(files, folders, spotted.len(), format!(" — in {}", shown.display())), spotted.len(), &recent);
         }
         let Ok(entries) = std::fs::read_dir(&d) else { continue };
         for entry in entries.flatten() {
@@ -220,7 +266,13 @@ fn index_folder(dir: &Path, control: &ImportControl) -> AppResult<FileIndex> {
             if path.is_dir() {
                 stack.push(path);
             } else {
-                index.entry(name.to_lowercase()).or_default().push(path);
+                let key = name.to_lowercase();
+                if wanted.contains(&key) && spotted.insert(key.clone()) {
+                    let shown = path.strip_prefix(dir).map(|r| r.display().to_string()).unwrap_or_else(|_| name.clone());
+                    push_recent(&mut recent, shown);
+                    since_report += 1;
+                }
+                index.entry(key).or_default().push(path);
                 files += 1;
                 if files >= MAX_FILES {
                     return Ok(index);
@@ -228,7 +280,7 @@ fn index_folder(dir: &Path, control: &ImportControl) -> AppResult<FileIndex> {
             }
         }
     }
-    control.report("indexing", files, folders, format!("{files} files in {folders} folders"));
+    control.report_with("indexing", files, folders, progress_line(files, folders, spotted.len(), String::new()), spotted.len(), &recent);
     Ok(index)
 }
 
@@ -548,9 +600,10 @@ impl<'a> Importer<'a> {
         (self.control.progress)(ImportProgress {
             phase: "matching".into(), done: 0, total,
             detail: if matched == 0 { format!("None of the {total} photos were found.") } else { format!("Found {matched} of {total} photos.") },
-            matched: Some(matched),
+            matched: Some(matched), spotted: matched, recent: vec![],
         });
         let mut skipped_from: Option<usize> = None;
+        let mut recent: VecDeque<String> = VecDeque::new();
         for (i, (p, path)) in resolved.into_iter().enumerate() {
             if self.control.cancelled() {
                 return Err(cancelled_error());
@@ -566,7 +619,7 @@ impl<'a> Importer<'a> {
                 continue;
             }
             if i % 5 == 0 {
-                self.control.report("photos", i, total, format!("Adding photos: {i} of {total}"));
+                self.control.report_with("photos", i, total, format!("Adding photos: {i} of {total}"), 0, &recent);
             }
             let Some((path, note)) = path else {
                 self.report.photos_missing += 1;
@@ -586,6 +639,7 @@ impl<'a> Importer<'a> {
                     if existed {
                         self.report.photos_deduplicated += 1;
                     }
+                    push_recent(&mut recent, format!("{} — {}", p.person_name, path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
                     let reason = join_notes(&note, if existed { "same picture as one already stored, linked instead of copied" } else { "" });
                     self.report.photos_found.push(PhotoOutcome { person: p.person_name, file: path.to_string_lossy().to_string(), reason });
                 }
@@ -882,6 +936,21 @@ mod tests {
         let phases = seen.borrow();
         assert!(phases.contains(&"people".to_string()) && phases.contains(&"families".to_string()) && phases.last() == Some(&"finishing".to_string()), "{phases:?}");
         drop(phases);
+
+        // Scanning reports how many wanted names it has spotted, and the latest ones.
+        let dir = std::env::temp_dir().join(format!("ftree-spot-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("a")).unwrap();
+        std::fs::write(dir.join("a").join("john.png"), crate::media::test_png(10, 10)).unwrap();
+        let last: RefCell<Option<ImportProgress>> = RefCell::new(None);
+        let keep = |p: ImportProgress| { if p.phase == "indexing" { *last.borrow_mut() = Some(p); } };
+        let ctl = ImportControl { progress: &keep, cancel: &no, skip_photos: &no };
+        let ged = "0 HEAD\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME John /Smith/\n1 OBJE\n2 FILE C:\\x\\john.png\n1 OBJE\n2 FILE C:\\x\\nope.png\n0 TRLR\n";
+        import_text(&test_db(), ged, None, Some(&dir), &ctl).unwrap();
+        let p = last.borrow().clone().unwrap();
+        assert_eq!(p.spotted, 1);
+        assert_eq!(p.recent, vec!["a/john.png".to_string()]);
+        assert!(p.detail.contains("spotted 1 of 2 photos"), "{}", p.detail);
+        std::fs::remove_dir_all(&dir).unwrap();
 
         let db2 = test_db();
         let yes = AtomicBool::new(true);

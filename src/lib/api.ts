@@ -292,7 +292,15 @@ export interface ImportReport {
   sources_skipped: number;
   warnings: string[];
 }
-export interface ImportProgress { phase: "indexing" | "people" | "families" | "matching" | "photos" | "finishing"; done: number; total: number; detail: string; matched: number | null }
+export interface ImportProgress {
+  phase: "indexing" | "people" | "families" | "matching" | "photos" | "finishing";
+  done: number;
+  total: number;
+  detail: string;
+  matched: number | null;
+  spotted: number;
+  recent: string[];
+}
 export const gedcom = {
   control: (action: "cancel" | "skip_photos") => invoke<void>("control_import", { action }),
   saveText: (dest: string, text: string) => invoke<void>("save_text_file", { dest, text }),
