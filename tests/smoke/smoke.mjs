@@ -103,6 +103,10 @@ console.log('report photo lists:', await page.$$eval('dialog[open] .photo-list s
 await clickText('dialog[open] .dialog-foot button', 'Done');
 await page.waitForFunction(() => document.querySelectorAll('.person-row').length === 7);
 console.log('people after import:', await page.$$eval('.person-row .name', els => els.length));
+await clickText('.list-tools .btn', 'Last import report'); await page.waitForSelector('dialog[open] .report');
+console.log('reopened report title:', await page.$eval('dialog[open] h2, dialog[open] .dialog-head', e => e.textContent.slice(0, 40)));
+await clickText('dialog[open] .dialog-foot button', 'Done');
+await page.waitForFunction(() => !document.querySelector('dialog[open]'));
 
 // Research: strip on a person, dismiss with note, To find out screen, jump to a gap
 await clickText('.person-row .person-open', 'Robert Smith');

@@ -10,7 +10,7 @@ type Stage =
   | { name: "idle" }
   | { name: "confirm"; path: string; preview: GedcomPreview }
   | { name: "working"; path: string }
-  | { name: "done"; report: ImportReport };
+  | { name: "done"; report: ImportReport; tree: TreeInfo | null };
 
 /**
  * Button plus dialogs for importing a .ged file.
@@ -43,13 +43,9 @@ export function GedcomImporter({ mode, className, label, peopleCount, onImported
     return () => { active = false; un.then((f) => f()); };
   }, [stage.name]);
 
-  const saveReport = async (report: ImportReport) => {
-    try {
-      const dir = await api.defaultTreeDir();
-      const dest = await save({ title: "Save the import report", defaultPath: `${dir}/Import report.txt`, filters: [{ name: "Text", extensions: ["txt"] }] });
-      if (!dest) return;
-      await gedcom.saveText(dest, reportText(report));
-    } catch (e) { onError(e); }
+  const finish = () => {
+    if (stage.name === "done" && stage.tree) onImported(stage.tree, stage.report);
+    setStage({ name: "idle" });
   };
 
   const stop = async (action: "cancel" | "skip_photos") => {
@@ -90,8 +86,10 @@ export function GedcomImporter({ mode, className, label, peopleCount, onImported
       setStage({ name: "working", path });
       const report = await gedcom.import(path, mediaDir);
       const current = await api.currentTree();
-      setStage({ name: "done", report });
-      onImported(tree ? current : null, report);
+      // Show the report first. For a brand-new tree the screen changes when we hand the
+      // tree over, which would unmount this dialog, so that waits for "Done".
+      setStage({ name: "done", report, tree: tree ? current : null });
+      if (!tree) onImported(null, report);
     } catch (e) {
       setStage({ name: "idle" });
       onError(e);
@@ -151,21 +149,57 @@ export function GedcomImporter({ mode, className, label, peopleCount, onImported
         <ProgressBody progress={progress} matched={matched} mediaDir={mediaDir} />
       </Dialog>
 
-      <Dialog
-        open={stage.name === "done"}
-        title="Import finished"
-        onClose={() => setStage({ name: "idle" })}
-        footer={
-          <>
-            {stage.name === "done" && (stage.report.photos_found.length > 0 || stage.report.photos_not_found.length > 0) && (
-              <button className="btn left" onClick={() => saveReport(stage.report)}>Save this report…</button>
-            )}
-            <button className="btn primary" onClick={() => setStage({ name: "idle" })}>Done</button>
-          </>
-        }
-      >
-        {stage.name === "done" && <ReportBody report={stage.report} />}
-      </Dialog>
+      <ReportDialog open={stage.name === "done"} title="Import finished" report={stage.name === "done" ? stage.report : null} onClose={finish} onError={onError} />
+    </>
+  );
+}
+
+/** The import report, shown right after an import and again from "Last import report". */
+export function ReportDialog({ open, title, report, onClose, onError }: {
+  open: boolean;
+  title: string;
+  report: ImportReport | null;
+  onClose: () => void;
+  onError: (e: unknown) => void;
+}) {
+  const saveReport = async (r: ImportReport) => {
+    try {
+      const dir = await api.defaultTreeDir();
+      const dest = await save({ title: "Save the import report", defaultPath: `${dir}/Import report.txt`, filters: [{ name: "Text", extensions: ["txt"] }] });
+      if (!dest) return;
+      await gedcom.saveText(dest, reportText(r));
+    } catch (e) { onError(e); }
+  };
+  return (
+    <Dialog
+      open={open}
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          {report && (report.photos_found.length > 0 || report.photos_not_found.length > 0) && (
+            <button className="btn left" onClick={() => saveReport(report)}>Save this report…</button>
+          )}
+          <button className="btn primary" onClick={onClose}>Done</button>
+        </>
+      }
+    >
+      {report && <ReportBody report={report} />}
+    </Dialog>
+  );
+}
+
+/** Button that opens the stored report of the last import into this tree, if there is one. */
+export function LastImportReport({ onError, refreshKey }: { onError: (e: unknown) => void; refreshKey?: number }) {
+  const [report, setReport] = useState<ImportReport | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { gedcom.lastReport().then(setReport).catch(() => setReport(null)); }, [refreshKey]);
+  if (!report) return null;
+  const when = report.when ? new Date(report.when).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
+  return (
+    <>
+      <button className="btn link" onClick={() => setOpen(true)}>Last import report</button>
+      <ReportDialog open={open} title={`Import of ${report.file_name || "family file"}${when ? ` · ${when}` : ""}`} report={report} onClose={() => setOpen(false)} onError={onError} />
     </>
   );
 }
@@ -206,7 +240,7 @@ function ProgressBody({ progress, matched, mediaDir }: { progress: ImportProgres
 
 function reportText(r: ImportReport): string {
   const lines: string[] = [
-    `Import report — ${new Date().toLocaleString()}`,
+    `Import report — ${r.file_name || "family file"} — ${r.when ? new Date(r.when).toLocaleString() : new Date().toLocaleString()}`,
     "",
     `People: ${r.people}`, `Families: ${r.families}`, `Facts and dates: ${r.events}`, `Notes: ${r.notes}`,
     `Photos added: ${r.photos_added}`, `Photos not added: ${r.photos_missing}`,

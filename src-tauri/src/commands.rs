@@ -442,11 +442,26 @@ pub async fn import_gedcom(app: AppHandle, path: String, media_dir: Option<Strin
         let control = crate::gedcom::ImportControl { progress: &emit, cancel: &state.import_cancel, skip_photos: &state.import_skip_photos };
         with_db(&state, |db| {
             backup::backup_open(db)?;
-            crate::gedcom::import_file(db, Path::new(&path), media_dir.as_deref().map(Path::new), &control)
+            let mut report = crate::gedcom::import_file(db, Path::new(&path), media_dir.as_deref().map(Path::new), &control)?;
+            report.when = chrono::Local::now().to_rfc3339();
+            report.file_name = Path::new(&path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            // Keep it in the tree so it can be looked at again later.
+            if let Ok(json) = serde_json::to_string(&report) {
+                let _ = db.set_setting("last_import_report", &json);
+            }
+            Ok(report)
         })
     })
     .await
     .map_err(|e| AppError::Other(e.to_string()))?
+}
+
+/// The report from the most recent import into the open tree, if any.
+#[tauri::command]
+pub fn last_import_report(state: State<'_, AppState>) -> AppResult<Option<crate::gedcom::ImportReport>> {
+    with_db(&state, |db| {
+        Ok(db.get_setting("last_import_report")?.and_then(|json| serde_json::from_str(&json).ok()))
+    })
 }
 
 /// Ask a running import to stop (nothing is kept) or to finish without the remaining photos.

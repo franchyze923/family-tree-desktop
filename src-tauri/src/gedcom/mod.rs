@@ -9,14 +9,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rusqlite::Connection;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::db::{events, families, media, people, Database};
 use crate::error::{AppError, AppResult};
 use crate::models::{EventInput, PersonInput};
 use parser::Node;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhotoOutcome {
     pub person: String,
     pub file: String,
@@ -24,8 +24,13 @@ pub struct PhotoOutcome {
     pub reason: String,
 }
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct ImportReport {
+    /// When this import ran (RFC 3339), filled in when the report is stored.
+    #[serde(default)]
+    pub when: String,
+    #[serde(default)]
+    pub file_name: String,
     pub photos_found: Vec<PhotoOutcome>,
     pub photos_not_found: Vec<PhotoOutcome>,
     pub people: usize,

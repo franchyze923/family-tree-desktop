@@ -58,6 +58,7 @@ pub fn run() {
             commands::import_gedcom,
             commands::control_import,
             commands::save_text_file,
+            commands::last_import_report,
             commands::research_report,
             commands::research_items,
             commands::set_research_items,
