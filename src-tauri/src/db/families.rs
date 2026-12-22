@@ -1,7 +1,7 @@
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::error::{AppError, AppResult};
-use crate::models::{Family, FamilyChild};
+use crate::models::{Family, FamilyChild, GraphChild, GraphFamily, TreeGraph};
 
 use super::{events, now, people};
 
@@ -150,6 +150,43 @@ pub fn delete(conn: &Connection, id: i64) -> AppResult<()> {
     Ok(())
 }
 
+/// Every live person and family, for the chart.
+pub fn graph(conn: &Connection) -> AppResult<TreeGraph> {
+    let people = people::list(conn, "")?;
+    let mut stmt = conn.prepare(
+        "SELECT f.id, f.partner1_id, f.partner2_id,
+                (SELECT e.date_text FROM event e WHERE e.owner_type='family' AND e.owner_id=f.id AND e.kind='marriage' ORDER BY e.sort_order, e.id LIMIT 1)
+         FROM family f WHERE f.deleted_at IS NULL ORDER BY f.id",
+    )?;
+    let rows: Vec<(i64, Option<i64>, Option<i64>, Option<String>)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut child_stmt = conn.prepare(
+        "SELECT fc.person_id, fc.relationship FROM family_child fc
+         JOIN person p ON p.id = fc.person_id AND p.deleted_at IS NULL
+         WHERE fc.family_id=?1 ORDER BY fc.sort_order, fc.person_id",
+    )?;
+    let alive = |id: Option<i64>| id.filter(|i| people.iter().any(|p| p.id == *i));
+    let mut families = Vec::with_capacity(rows.len());
+    for (id, p1, p2, marriage) in rows {
+        let children = child_stmt
+            .query_map([id], |r| Ok(GraphChild { person_id: r.get(0)?, relationship: r.get(1)? }))?
+            .collect::<Result<Vec<_>, _>>()?;
+        let (p1, p2) = (alive(p1), alive(p2));
+        if p1.is_none() && p2.is_none() && children.is_empty() {
+            continue;
+        }
+        families.push(GraphFamily {
+            id,
+            partner1_id: p1,
+            partner2_id: p2,
+            children,
+            marriage_display: marriage.map(|t| crate::dates::parse_date(&t).display).unwrap_or_default(),
+        });
+    }
+    Ok(TreeGraph { people, families })
+}
+
 fn touch(conn: &Connection, family_id: i64) -> AppResult<()> {
     conn.execute("UPDATE family SET updated_at=?1 WHERE id=?2", params![now(), family_id])?;
     Ok(())
@@ -247,6 +284,22 @@ mod tests {
         assert!(set_partner(c, fid, d).is_err());
         let fam = get(c, fid).unwrap();
         assert_eq!(fam.partner2.unwrap().id, b);
+    }
+
+    #[test]
+    fn graph_lists_everyone_and_every_union() {
+        let db = test_db();
+        let c = &db.conn;
+        let dad = person(c, "John", "Smith");
+        let mum = person(c, "Mary", "Smith");
+        let kid = person(c, "Anne", "Smith");
+        let fid = create(c, Some(dad), Some(mum)).unwrap();
+        add_child(c, fid, kid, "biological").unwrap();
+        let g = graph(c).unwrap();
+        assert_eq!(g.people.len(), 3);
+        assert_eq!(g.families.len(), 1);
+        assert_eq!(g.families[0].children[0].person_id, kid);
+        assert_eq!(g.families[0].partner1_id, Some(dad));
     }
 
     #[test]

@@ -35,6 +35,7 @@ pub fn run() {
             commands::add_spouse,
             commands::add_child,
             commands::remove_child,
+            commands::tree_graph,
             commands::get_family,
             commands::update_family_notes,
             commands::delete_family,

@@ -136,3 +136,27 @@ pub struct TreeInfo {
     pub name: String,
     pub people_count: i64,
 }
+
+// ---------- chart graph ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GraphChild {
+    pub person_id: i64,
+    pub relationship: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GraphFamily {
+    pub id: i64,
+    pub partner1_id: Option<i64>,
+    pub partner2_id: Option<i64>,
+    pub children: Vec<GraphChild>,
+    pub marriage_display: String,
+}
+
+/// Everyone and every union, for drawing charts in the UI.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TreeGraph {
+    pub people: Vec<PersonSummary>,
+    pub families: Vec<GraphFamily>,
+}

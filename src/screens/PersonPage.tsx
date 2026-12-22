@@ -12,9 +12,10 @@ type Picker =
   | { kind: "spouse" }
   | { kind: "child"; familyId: number | null; otherParent: PersonSummary | null };
 
-export function PersonPage({ id, onOpenPerson, onDeleted, onChanged, onError }: {
+export function PersonPage({ id, onOpenPerson, onShowTree, onDeleted, onChanged, onError }: {
   id: number;
   onOpenPerson: (id: number) => void;
+  onShowTree: (id: number) => void;
   onDeleted: (id: number, name: string) => void;
   onChanged: () => void;
   onError: (e: unknown) => void;
@@ -127,6 +128,7 @@ export function PersonPage({ id, onOpenPerson, onDeleted, onChanged, onError }: 
           </div>
         </div>
         <div className="actions">
+          <button className="btn" onClick={() => onShowTree(id)}>🌳 Show in tree</button>
           <button className="btn" onClick={startEdit}>✎ Edit</button>
           <button className="btn danger" onClick={() => setConfirmDelete(true)}>Remove</button>
         </div>

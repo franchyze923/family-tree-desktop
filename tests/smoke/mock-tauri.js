@@ -46,6 +46,7 @@
     make_backup: () => '/Users/test/Documents/Family Tree/Backups/Our Family 2026-12-22.ftree',
     list_people: ({ query }) => state.people.filter(p => !p.deleted && (p.given_names + ' ' + p.surname).toLowerCase().includes((query ?? '').toLowerCase())).map(summary),
     get_person: ({ id }) => detail(id),
+    tree_graph: () => ({ people: state.people.filter(p => !p.deleted).map(summary), families: state.families.map(f => ({ id: f.id, partner1_id: f.p1, partner2_id: f.p2, children: f.children.map(c => ({ person_id: c, relationship: 'biological' })), marriage_display: '' })) }),
     create_person: ({ input }) => createPerson(input),
     update_person: ({ id, input }) => { Object.assign(state.people.find(p => p.id === id), input); return detail(id); },
     update_person_notes: () => null,

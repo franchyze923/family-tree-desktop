@@ -202,3 +202,17 @@ export function errorText(e: unknown): string {
   if (e instanceof Error) return e.message;
   return "Something went wrong.";
 }
+
+// ---------- chart graph ----------
+
+export interface GraphChild { person_id: number; relationship: string }
+export interface GraphFamily {
+  id: number;
+  partner1_id: number | null;
+  partner2_id: number | null;
+  children: GraphChild[];
+  marriage_display: string;
+}
+export interface TreeGraph { people: PersonSummary[]; families: GraphFamily[] }
+
+export const treeGraph = () => invoke<TreeGraph>("tree_graph");

@@ -9,7 +9,7 @@ use crate::backup;
 use crate::dates::{parse_date, ParsedDate};
 use crate::db::{events, families, people, Database};
 use crate::error::{AppError, AppResult};
-use crate::models::{Event, EventInput, Family, Person, PersonDetail, PersonInput, PersonSummary, TreeInfo};
+use crate::models::{Event, EventInput, Family, Person, PersonDetail, PersonInput, PersonSummary, TreeGraph, TreeInfo};
 use crate::settings::{self, AppSettings};
 
 #[derive(Default)]
@@ -269,6 +269,11 @@ pub fn add_child(state: State<'_, AppState>, person_id: i64, family_id: Option<i
 #[tauri::command]
 pub fn remove_child(state: State<'_, AppState>, family_id: i64, child_id: i64) -> AppResult<()> {
     with_db(&state, |db| families::remove_child(&db.conn, family_id, child_id))
+}
+
+#[tauri::command]
+pub fn tree_graph(state: State<'_, AppState>) -> AppResult<TreeGraph> {
+    with_db(&state, |db| families::graph(&db.conn))
 }
 
 #[tauri::command]

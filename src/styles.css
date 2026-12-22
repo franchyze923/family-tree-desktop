@@ -176,3 +176,28 @@ dialog::backdrop { background: rgba(30, 30, 30, 0.45); }
 }
 .toast.error { background: var(--danger); }
 .toast .btn.link { color: #fff; }
+
+/* Tree chart */
+.tree-screen { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tree-bar { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 1rem; background: var(--bg-soft); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tree-bar .spacer { flex: 1; }
+.tree-bar label { display: inline-flex; align-items: center; gap: 0.4rem; }
+.tree-bar select { min-height: 2.4rem; padding: 0.2rem 0.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.tree-bar .zoom-label { min-width: 3.2rem; text-align: center; }
+.tree-scroll { flex: 1; overflow: auto; background:
+  radial-gradient(circle at 1px 1px, rgba(122, 82, 48, 0.12) 1px, transparent 0) 0 0 / 24px 24px, var(--bg); }
+.tree-canvas { display: grid; place-items: center; min-width: 100%; min-height: 100%; width: max-content; height: max-content; }
+.tree-svg { display: block; }
+.tree-line { fill: none; stroke: var(--bark); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.tree-line.marriage { stroke-dasharray: 6 5; }
+.tree-box { cursor: pointer; }
+.tree-box rect { fill: var(--unknown); stroke: #b9a77f; stroke-width: 1.5; }
+.tree-box.male rect { fill: var(--male); }
+.tree-box.female rect { fill: var(--female); }
+.tree-box:hover rect, .tree-box:focus-visible rect { stroke: var(--accent); stroke-width: 2.5; }
+.tree-box:focus-visible { outline: none; }
+.tree-box.focus rect { stroke: var(--accent); stroke-width: 4; fill: var(--panel); }
+.tree-box text { fill: var(--ink); pointer-events: none; font-family: inherit; }
+.tree-box .name { font-size: 16px; font-weight: 700; }
+.tree-box .years { font-size: 13px; fill: var(--muted); }
+.tree-hint { padding: 0.4rem 1rem; background: var(--bg-soft); border-top: 1px solid var(--line); font-size: 0.9rem; }

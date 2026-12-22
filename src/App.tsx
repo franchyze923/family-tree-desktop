@@ -4,9 +4,10 @@ import { Toast, ToastState } from "./components/ui";
 import { Welcome } from "./screens/Welcome";
 import { PeopleList } from "./screens/PeopleList";
 import { PersonPage } from "./screens/PersonPage";
+import { TreeView } from "./screens/TreeView";
 import { TreeLogo } from "./components/TreeLogo";
 
-type Screen = { name: "people" } | { name: "person"; id: number };
+type Screen = { name: "people" } | { name: "person"; id: number } | { name: "tree"; focusId: number | null };
 
 export default function App() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -40,6 +41,11 @@ export default function App() {
   const go = (next: Screen) => { setHistory((h) => [...h, screen]); setScreen(next); };
   const back = () => { const prev = history[history.length - 1]; if (!prev) return; setHistory((h) => h.slice(0, -1)); setScreen(prev); };
   const openPerson = (id: number) => go({ name: "person", id });
+  const [lastFocus, setLastFocus] = useState<number | null>(null);
+  const showTree = (focusId: number | null) => {
+    if (focusId != null) setLastFocus(focusId);
+    go({ name: "tree", focusId: focusId ?? lastFocus });
+  };
 
   const refreshTree = useCallback(() => {
     setRefreshKey((k) => k + 1);
@@ -80,6 +86,7 @@ export default function App() {
           <span className="spacer" />
           <button className="btn" onClick={back} disabled={history.length === 0}>← Back</button>
           <button className="btn" onClick={() => { setHistory([]); setScreen({ name: "people" }); }} aria-current={screen.name === "people"}>👥 People</button>
+          <button className="btn" onClick={() => showTree(screen.name === "person" ? screen.id : null)} aria-current={screen.name === "tree"}>🌳 Tree</button>
           <button className="btn" onClick={backup}>💾 Back up</button>
           <button className="btn" onClick={() => zoom(-0.1)} aria-label="Smaller text" disabled={settings.text_zoom <= 0.8}>A−</button>
           <button className="btn" onClick={() => zoom(0.1)} aria-label="Larger text" disabled={settings.text_zoom >= 2}>A+</button>
@@ -91,8 +98,16 @@ export default function App() {
           <Welcome settings={settings} onOpened={opened} onError={onError} />
         ) : screen.name === "people" ? (
           <PeopleList refreshKey={refreshKey} onOpenPerson={openPerson} onChanged={refreshTree} onError={onError} />
+        ) : screen.name === "tree" ? (
+          <TreeView
+            focusId={screen.focusId}
+            refreshKey={refreshKey}
+            onFocusChange={(id) => { setLastFocus(id); setScreen({ name: "tree", focusId: id }); }}
+            onOpenPerson={openPerson}
+            onError={onError}
+          />
         ) : (
-          <PersonPage key={screen.id} id={screen.id} onOpenPerson={openPerson} onDeleted={personDeleted} onChanged={refreshTree} onError={onError} />
+          <PersonPage key={screen.id} id={screen.id} onOpenPerson={openPerson} onShowTree={showTree} onDeleted={personDeleted} onChanged={refreshTree} onError={onError} />
         )}
       </div>
       <Toast toast={toast} onDismiss={() => setToast(null)} />
