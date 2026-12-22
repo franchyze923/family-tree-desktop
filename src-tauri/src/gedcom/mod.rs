@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use crate::db::{events, families, media, people, Database};
+use crate::db::{events, families, media, missing_photos, people, Database};
 use crate::error::{AppError, AppResult};
 use crate::models::{EventInput, PersonInput};
 use parser::Node;
@@ -119,6 +119,68 @@ pub fn import_text(db: &Database, text: &str, base_dir: Option<&Path>, media_dir
     let report = Importer::new(&tx, &roots, base_dir, index, control).run()?;
     control.report("finishing", 0, 0, "Saving the tree…");
     tx.commit()?;
+    Ok(report)
+}
+
+/// Result of looking for the still-missing photos in another folder.
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct PhotoSearchReport {
+    pub folder: String,
+    pub found: Vec<PhotoOutcome>,
+    pub not_found: Vec<PhotoOutcome>,
+    pub remaining: usize,
+}
+
+/// Try again for every photo still marked missing, by file name under `dir`.
+/// Each photo found is attached to its person; a profile photo is set if they have none.
+pub fn find_missing_photos(db: &Database, dir: &Path, control: &ImportControl) -> AppResult<PhotoSearchReport> {
+    let pending = missing_photos::list_open(&db.conn)?;
+    let index = index_folder(dir, control)?;
+    let mut report = PhotoSearchReport { folder: dir.display().to_string(), ..Default::default() };
+    let total = pending.len();
+    let resolved: Vec<(missing_photos::MissingPhoto, Option<PathBuf>)> = pending
+        .into_iter()
+        .map(|m| {
+            let name = Path::new(&m.file.replace('\\', "/")).file_name().map(|n| n.to_string_lossy().to_lowercase());
+            let hit = name.and_then(|n| index.get(&n).cloned());
+            (m, hit)
+        })
+        .collect();
+    let matched = resolved.iter().filter(|(_, p)| p.is_some()).count();
+    (control.progress)(ImportProgress {
+        phase: "matching".into(), done: 0, total,
+        detail: if matched == 0 { format!("None of the {total} missing photos are in that folder.") } else { format!("Found {matched} of {total} missing photos.") },
+        matched: Some(matched),
+    });
+    let tx = db.conn.unchecked_transaction()?;
+    for (i, (m, path)) in resolved.into_iter().enumerate() {
+        if control.cancelled() {
+            return Err(cancelled_error());
+        }
+        if i % 5 == 0 {
+            control.report("photos", i, total, format!("Adding photos: {i} of {total}"));
+        }
+        let Some(path) = path else {
+            report.not_found.push(PhotoOutcome { person: m.person_name, file: m.file, reason: "not found".into() });
+            continue;
+        };
+        match crate::media::process_file(&path).and_then(|img| {
+            let mid = media::insert(&tx, &img)?;
+            media::link(&tx, mid, "person", m.person_id)?;
+            let has_profile: bool = tx.query_row("SELECT profile_media_id IS NOT NULL FROM person WHERE id=?1", [m.person_id], |r| r.get(0))?;
+            if m.is_primary || !has_profile {
+                media::set_profile(&tx, m.person_id, Some(mid))?;
+            }
+            missing_photos::resolve(&tx, m.id)?;
+            Ok(())
+        }) {
+            Ok(()) => report.found.push(PhotoOutcome { person: m.person_name, file: path.display().to_string(), reason: String::new() }),
+            Err(e) => report.not_found.push(PhotoOutcome { person: m.person_name, file: m.file, reason: format!("could not be read: {e}") }),
+        }
+    }
+    control.report("finishing", 0, 0, "Saving the tree…");
+    tx.commit()?;
+    report.remaining = missing_photos::open_count(&db.conn)? as usize;
     Ok(report)
 }
 
@@ -428,8 +490,9 @@ impl<'a> Importer<'a> {
                 skipped_from = Some(i);
                 self.warn(format!("Stopped adding photos at your request; {} were left out.", total - i));
             }
-            if let Some(_) = skipped_from {
+            if skipped_from.is_some() {
                 self.report.photos_missing += 1;
+                missing_photos::add(self.conn, p.person_id, &p.file, p.primary, "skipped")?;
                 self.report.photos_not_found.push(PhotoOutcome { person: p.person_name, file: p.file, reason: "skipped at your request".into() });
                 continue;
             }
@@ -438,6 +501,7 @@ impl<'a> Importer<'a> {
             }
             let Some(path) = path else {
                 self.report.photos_missing += 1;
+                missing_photos::add(self.conn, p.person_id, &p.file, p.primary, "not found")?;
                 self.report.photos_not_found.push(PhotoOutcome { person: p.person_name, file: p.file, reason: "not found".into() });
                 continue;
             };
@@ -455,6 +519,7 @@ impl<'a> Importer<'a> {
                 }
                 Err(e) => {
                     self.report.photos_missing += 1;
+                    missing_photos::add(self.conn, p.person_id, &p.file, p.primary, &format!("could not be read: {e}"))?;
                     self.report.photos_not_found.push(PhotoOutcome { person: p.person_name, file: p.file, reason: format!("could not be read: {e}") });
                 }
             }
@@ -680,6 +745,29 @@ mod tests {
         let report = import_text(&db, ged, None, Some(&dir), &silent()).unwrap();
         assert_eq!(report.photos_added, 1, "case-insensitive match in a subfolder");
         assert_eq!(report.photos_missing, 1, "recycle bins are not searched");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn missing_photos_can_be_found_later_in_another_folder() {
+        let db = test_db();
+        let ged = "0 HEAD\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME Ann /Lee/\n1 OBJE\n2 FILE Z:\\Media\\ann.png\n1 OBJE\n2 FILE Z:\\Media\\never.png\n0 TRLR\n";
+        let report = import_text(&db, ged, None, None, &silent()).unwrap();
+        assert_eq!(report.photos_missing, 2);
+        assert_eq!(missing_photos::open_count(&db.conn).unwrap(), 2);
+
+        let dir = std::env::temp_dir().join(format!("ftree-again-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("sub").join("ANN.png"), crate::media::test_png(50, 40)).unwrap();
+        let found = find_missing_photos(&db, &dir, &silent()).unwrap();
+        assert_eq!(found.found.len(), 1);
+        assert_eq!(found.not_found.len(), 1);
+        assert_eq!(found.remaining, 1);
+        let ann = people::list(&db.conn, "").unwrap().remove(0);
+        assert!(ann.profile_media_id.is_some(), "first photo found becomes the profile photo");
+        // Second try with the same folder finds nothing new and leaves one open.
+        let again = find_missing_photos(&db, &dir, &silent()).unwrap();
+        assert_eq!((again.found.len(), again.remaining), (0, 1));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -315,5 +315,6 @@ dialog.wide { width: min(70rem, 94vw); }
 .photo-list ul ul { padding-left: 1rem; margin: 0.1rem 0 0.4rem; list-style: none; }
 .photo-list > ul { max-height: 16rem; }
 
-.list-tools { display: flex; justify-content: flex-end; margin: -0.5rem 0 0.5rem; }
+.list-tools { display: flex; justify-content: flex-end; gap: 1rem; margin: -0.5rem 0 0.5rem; }
+.report .path { word-break: break-all; }
 .list-tools:empty { display: none; }

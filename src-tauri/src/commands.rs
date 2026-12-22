@@ -456,6 +456,38 @@ pub async fn import_gedcom(app: AppHandle, path: String, media_dir: Option<Strin
     .map_err(|e| AppError::Other(e.to_string()))?
 }
 
+/// How many photos from imports are still unaccounted for.
+#[tauri::command]
+pub fn missing_photo_count(state: State<'_, AppState>) -> AppResult<i64> {
+    with_db(&state, |db| crate::db::missing_photos::open_count(&db.conn))
+}
+
+/// Look for the still-missing photos under another folder.
+#[tauri::command]
+pub async fn find_missing_photos(app: AppHandle, media_dir: String) -> AppResult<crate::gedcom::PhotoSearchReport> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        state.import_cancel.store(false, Ordering::Relaxed);
+        state.import_skip_photos.store(false, Ordering::Relaxed);
+        let emit = |p: crate::gedcom::ImportProgress| { let _ = app.emit("import-progress", p); };
+        let control = crate::gedcom::ImportControl { progress: &emit, cancel: &state.import_cancel, skip_photos: &state.import_skip_photos };
+        with_db(&state, |db| crate::gedcom::find_missing_photos(db, Path::new(&media_dir), &control))
+    })
+    .await
+    .map_err(|e| AppError::Other(e.to_string()))?
+}
+
+/// Stop looking for the photos that are still missing (they come off the count).
+#[tauri::command]
+pub fn give_up_missing_photos(state: State<'_, AppState>) -> AppResult<()> {
+    with_db(&state, |db| {
+        for m in crate::db::missing_photos::list_open(&db.conn)? {
+            crate::db::missing_photos::dismiss(&db.conn, m.id)?;
+        }
+        Ok(())
+    })
+}
+
 /// The report from the most recent import into the open tree, if any.
 #[tauri::command]
 pub fn last_import_report(state: State<'_, AppState>) -> AppResult<Option<crate::gedcom::ImportReport>> {

@@ -100,9 +100,17 @@ await page.waitForFunction(() => document.querySelector('dialog[open] .report'))
 await page.click('dialog[open] .photo-list summary');
 await shot('6b-import-report');
 console.log('report photo lists:', await page.$$eval('dialog[open] .photo-list summary', els => els.map(e => e.textContent)));
+await clickText('dialog[open] .dialog-foot button', 'Look for the missing photos');
+await page.waitForFunction(() => [...document.querySelectorAll('dialog[open] h2')].some(h => h.textContent === 'Look for the missing photos'));
+await shot('6e-look-elsewhere');
+await clickText('dialog[open] .dialog-foot button', 'Choose a folder');
+await page.waitForFunction(() => [...document.querySelectorAll('dialog[open] h2')].some(h => h.textContent === 'Search finished'));
+console.log('search result:', await page.$eval('dialog[open] .report > p', e => e.textContent));
+await shot('6f-search-result');
 await clickText('dialog[open] .dialog-foot button', 'Done');
 await page.waitForFunction(() => document.querySelectorAll('.person-row').length === 7);
 console.log('people after import:', await page.$$eval('.person-row .name', els => els.length));
+console.log('missing button:', await page.$$eval('.list-tools .btn', els => els.map(e => e.textContent)));
 await clickText('.list-tools .btn', 'Last import report'); await page.waitForSelector('dialog[open] .report');
 console.log('reopened report title:', await page.$eval('dialog[open] h2, dialog[open] .dialog-head', e => e.textContent.slice(0, 40)));
 await clickText('dialog[open] .dialog-foot button', 'Done');

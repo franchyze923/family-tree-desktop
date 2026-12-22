@@ -3,7 +3,7 @@ import { api, emptyNewPerson, fullName, lifeSpan, NewPerson, PersonSummary } fro
 import { Dialog } from "../components/ui";
 import { PersonForm } from "../components/PersonForm";
 import { AvatarButton, pickProfilePhoto } from "../components/Photos";
-import { GedcomImporter, LastImportReport } from "../components/GedcomImporter";
+import { GedcomImporter, LastImportReport, MissingPhotosButton } from "../components/GedcomImporter";
 
 export function PeopleList({ refreshKey, onOpenPerson, onChanged, onError }: {
   refreshKey: number;
@@ -50,7 +50,10 @@ export function PeopleList({ refreshKey, onOpenPerson, onChanged, onError }: {
         <button className="btn primary" onClick={() => setAdding(true)}><span className="icon">＋</span> Add a person</button>
         <GedcomImporter mode="into" label="Import…" peopleCount={people.length} onImported={() => { load(); onChanged(); setImportKey((k) => k + 1); }} onError={onError} />
       </div>
-      <div className="list-tools"><LastImportReport onError={onError} refreshKey={importKey} /></div>
+      <div className="list-tools">
+        <MissingPhotosButton refreshKey={importKey} onChanged={() => { load(); onChanged(); }} onError={onError} />
+        <LastImportReport onError={onError} refreshKey={importKey} />
+      </div>
 
       {people.length === 0 ? (
         <div className="empty">

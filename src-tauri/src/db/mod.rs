@@ -1,6 +1,7 @@
 pub mod events;
 pub mod families;
 pub mod media;
+pub mod missing_photos;
 pub mod people;
 pub mod research;
 pub mod schema;
@@ -78,6 +79,7 @@ impl Database {
 
     fn migrate(&mut self) -> AppResult<()> {
         let mut version: i32 = self.conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        let started_at = version;
         while (version as usize) < schema::MIGRATIONS.len() {
             let tx = self.conn.transaction()?;
             tx.execute_batch(schema::MIGRATIONS[version as usize])?;
@@ -88,6 +90,10 @@ impl Database {
                 params![version, env!("CARGO_PKG_VERSION"), now()],
             )?;
             tx.commit()?;
+        }
+        if started_at < 4 && version >= 4 {
+            // Trees imported before v4 only have the report text; recover the missing list from it.
+            let _ = missing_photos::backfill_from_report(&self.conn);
         }
         Ok(())
     }

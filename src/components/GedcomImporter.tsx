@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
-import { api, gedcom, GedcomPreview, ImportProgress, ImportReport, PhotoOutcome, TreeInfo } from "../lib/api";
+import { api, gedcom, GedcomPreview, ImportProgress, ImportReport, PhotoOutcome, PhotoSearchReport, TreeInfo } from "../lib/api";
 import { Dialog } from "./ui";
 
 const GED_FILTER = [{ name: "GEDCOM family file", extensions: ["ged", "GED", "gedcom"] }];
@@ -44,9 +44,14 @@ export function GedcomImporter({ mode, className, label, peopleCount, onImported
   }, [stage.name]);
 
   const finish = () => {
-    if (stage.name === "done" && stage.tree) onImported(stage.tree, stage.report);
+    // For an existing tree this is a second call (the first kept the list fresh behind the
+    // dialog); it refreshes again in case the photo search added pictures.
+    if (stage.name === "done") onImported(stage.tree, stage.report);
     setStage({ name: "idle" });
   };
+  const [finderOpen, setFinderOpen] = useState(false);
+  const finderStart = () => setFinderOpen(true);
+  const finderDone = () => { setFinderOpen(false); finish(); };
 
   const stop = async (action: "cancel" | "skip_photos") => {
     setStopping(action);
@@ -149,18 +154,134 @@ export function GedcomImporter({ mode, className, label, peopleCount, onImported
         <ProgressBody progress={progress} matched={matched} mediaDir={mediaDir} />
       </Dialog>
 
-      <ReportDialog open={stage.name === "done"} title="Import finished" report={stage.name === "done" ? stage.report : null} onClose={finish} onError={onError} />
+      <ReportDialog open={stage.name === "done" && !finderOpen} title="Import finished" report={stage.name === "done" ? stage.report : null} onClose={finish} onError={onError} onLookElsewhere={finderStart} />
+      <MissingPhotoFinder open={finderOpen} onClose={finderDone} onError={onError} />
+    </>
+  );
+}
+
+/**
+ * "Look in another folder" flow for photos that imports could not find. Can be run
+ * any number of times; each run only looks for what is still missing.
+ */
+export function MissingPhotoFinder({ open: openNow, onClose, onError }: {
+  open: boolean;
+  onClose: (changed: boolean) => void;
+  onError: (e: unknown) => void;
+}) {
+  type FStage = { name: "pick" } | { name: "working"; folder: string } | { name: "result"; report: PhotoSearchReport };
+  const [stage, setStage] = useState<FStage>({ name: "pick" });
+  const [count, setCount] = useState<number | null>(null);
+  const [progress, setProgress] = useState<ImportProgress | null>(null);
+  const [changed, setChanged] = useState(false);
+  const [confirmGiveUp, setConfirmGiveUp] = useState(false);
+
+  useEffect(() => {
+    if (!openNow) return;
+    setStage({ name: "pick" }); setChanged(false); setProgress(null);
+    gedcom.missingCount().then(setCount).catch(() => setCount(null));
+  }, [openNow]);
+
+  useEffect(() => {
+    if (stage.name !== "working") return;
+    setProgress(null);
+    let active = true;
+    const un = listen<ImportProgress>("import-progress", (e) => { if (active) setProgress(e.payload); });
+    return () => { active = false; un.then((f) => f()); };
+  }, [stage.name]);
+
+  const chooseAndRun = async () => {
+    try {
+      const picked = await open({ title: "Choose a folder to look in", directory: true, multiple: false });
+      if (!picked) return;
+      const folder = Array.isArray(picked) ? picked[0] : picked;
+      setStage({ name: "working", folder });
+      const report = await gedcom.findMissing(folder);
+      if (report.found.length) setChanged(true);
+      setStage({ name: "result", report });
+    } catch (e) { setStage({ name: "pick" }); onError(e); }
+  };
+
+  const giveUp = async () => {
+    try { await gedcom.giveUpMissing(); setConfirmGiveUp(false); onClose(changed); } catch (e) { onError(e); }
+  };
+
+  const close = () => onClose(changed);
+
+  return (
+    <>
+      <Dialog open={openNow && stage.name === "pick"} title="Look for the missing photos" onClose={close}
+        footer={
+          <>
+            {count != null && count > 0 && <button className="btn left" onClick={() => setConfirmGiveUp(true)}>Stop looking for these</button>}
+            <button className="btn" onClick={close}>Cancel</button>
+            <button className="btn primary" onClick={chooseAndRun} disabled={count === 0}>📁 Choose a folder to look in…</button>
+          </>
+        }>
+        {count === 0 ? <p>No photos are missing. Everything referenced has been found or given up on.</p> : (
+          <>
+            <p>{count == null ? "Some" : count} photo{count === 1 ? " is" : "s are"} still missing. Choose a folder and every file under it is checked by name. You can try as many folders as you like; each try only looks for what is still missing.</p>
+            <p className="muted">Tips: a copy of the old “Media” folder, an external drive, or a shared network folder. Choosing a folder close to the photos is much faster than the top of a drive.</p>
+          </>
+        )}
+      </Dialog>
+
+      <Dialog open={openNow && stage.name === "working"} title="Looking for photos…" onClose={() => {}}
+        footer={<button className="btn danger left" onClick={() => gedcom.control("cancel").catch(onError)}>Cancel</button>}>
+        <ProgressBody progress={progress} matched={progress?.matched ?? null} mediaDir={stage.name === "working" ? stage.folder : null} />
+      </Dialog>
+
+      <Dialog open={openNow && stage.name === "result"} title="Search finished" onClose={close}
+        footer={
+          <>
+            {stage.name === "result" && stage.report.remaining > 0 && <button className="btn" onClick={() => setStage({ name: "pick" })}>📁 Try another folder…</button>}
+            <button className="btn primary" onClick={close}>Done</button>
+          </>
+        }>
+        {stage.name === "result" && (
+          <div className="report">
+            <p>
+              <strong>{stage.report.found.length}</strong> photo{stage.report.found.length === 1 ? "" : "s"} found in <span className="path">{stage.report.folder}</span>.
+              {stage.report.remaining > 0 ? ` ${stage.report.remaining} still missing.` : " Nothing is missing any more. 🎉"}
+            </p>
+            <PhotoList title={`${stage.report.found.length} found and added`} items={stage.report.found} />
+            <PhotoList title={`${stage.report.not_found.length} still not found`} items={stage.report.not_found} showReason />
+          </div>
+        )}
+      </Dialog>
+
+      <Dialog open={confirmGiveUp} title="Stop looking for these photos?" onClose={() => setConfirmGiveUp(false)}
+        footer={<><button className="btn" onClick={() => setConfirmGiveUp(false)}>Keep looking</button><button className="btn danger" onClick={giveUp}>Stop looking</button></>}>
+        <p>The {count} missing photo{count === 1 ? "" : "s"} will no longer be counted or searched for. The people stay, and you can still add photos to them by hand.</p>
+      </Dialog>
+    </>
+  );
+}
+
+/** Button for the People list: "N photos missing · Look for them…". */
+export function MissingPhotosButton({ refreshKey, onChanged, onError }: { refreshKey?: number; onChanged: () => void; onError: (e: unknown) => void }) {
+  const [count, setCount] = useState(0);
+  const [open, setOpen] = useState(false);
+  const reload = () => gedcom.missingCount().then(setCount).catch(() => setCount(0));
+  useEffect(() => { reload(); }, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (count === 0) return null;
+  return (
+    <>
+      <button className="btn link" onClick={() => setOpen(true)}>{count} photo{count === 1 ? "" : "s"} missing · Look for them…</button>
+      <MissingPhotoFinder open={open} onClose={(changed) => { setOpen(false); reload(); if (changed) onChanged(); }} onError={onError} />
     </>
   );
 }
 
 /** The import report, shown right after an import and again from "Last import report". */
-export function ReportDialog({ open, title, report, onClose, onError }: {
+export function ReportDialog({ open, title, report, onClose, onError, onLookElsewhere }: {
   open: boolean;
   title: string;
   report: ImportReport | null;
   onClose: () => void;
   onError: (e: unknown) => void;
+  /** Offered when photos are missing: start a search in another folder. */
+  onLookElsewhere?: () => void;
 }) {
   const saveReport = async (r: ImportReport) => {
     try {
@@ -179,6 +300,9 @@ export function ReportDialog({ open, title, report, onClose, onError }: {
         <>
           {report && (report.photos_found.length > 0 || report.photos_not_found.length > 0) && (
             <button className="btn left" onClick={() => saveReport(report)}>Save this report…</button>
+          )}
+          {report && report.photos_not_found.length > 0 && onLookElsewhere && (
+            <button className="btn" onClick={onLookElsewhere}>📁 Look for the missing photos in another folder…</button>
           )}
           <button className="btn primary" onClick={onClose}>Done</button>
         </>

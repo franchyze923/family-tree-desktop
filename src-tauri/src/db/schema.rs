@@ -133,6 +133,19 @@ pub const MIGRATIONS: &[&str] = &[
     );
     ALTER TABLE person ADD COLUMN research_notes TEXT NOT NULL DEFAULT '';
     "#,
+    // v4: photos an import could not find, so they can be looked for again later
+    r#"
+    CREATE TABLE missing_photo (
+        id          INTEGER PRIMARY KEY,
+        person_id   INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+        file        TEXT    NOT NULL,
+        is_primary  INTEGER NOT NULL DEFAULT 0,
+        reason      TEXT    NOT NULL DEFAULT '',
+        created_at  TEXT    NOT NULL,
+        resolved_at TEXT
+    );
+    CREATE INDEX idx_missing_photo_open ON missing_photo(resolved_at) WHERE resolved_at IS NULL;
+    "#,
 ];
 
 pub const CURRENT_VERSION: i32 = MIGRATIONS.len() as i32;
