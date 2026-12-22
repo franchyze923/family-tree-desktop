@@ -5,7 +5,7 @@ import { usePhotoUrl } from "../lib/photos";
 import { Dialog } from "./ui";
 import { DateHint } from "./PersonForm";
 
-const PHOTO_FILTER = [{ name: "Photos", extensions: ["jpg", "jpeg", "png", "heic", "heif", "gif", "webp", "tif", "tiff", "bmp"] }];
+export const PHOTO_FILTER = [{ name: "Photos", extensions: ["jpg", "jpeg", "png", "heic", "heif", "gif", "webp", "tif", "tiff", "bmp"] }];
 
 function Thumb({ media, onClick, isProfile }: { media: MediaInfo; onClick: () => void; isProfile: boolean }) {
   const url = usePhotoUrl(media.id, "thumb");

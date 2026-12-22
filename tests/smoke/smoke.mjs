@@ -54,10 +54,14 @@ await page.waitForFunction(() => !document.querySelector('dialog[open]'));
 await new Promise(r => setTimeout(r, 300));
 await shot('5-person-with-family');
 
-// Photos: add two, open the viewer, caption one, make it the profile photo
-await clickText('button', 'Add photos'); await page.waitForSelector('.photo-thumb');
+// Click the big circle to set a profile photo directly
+await page.click('.avatar-btn'); await page.waitForSelector('.person-head .avatar.has-photo img');
+console.log('circle click set profile photo:', !!(await page.$('.photo-thumb.profile')));
+await shot('4a-profile-via-circle');
+// Photos: add two more, open the viewer, caption one, make it the profile photo
+await clickText('button', 'Add photos'); await page.waitForFunction(() => document.querySelectorAll('.photo-thumb').length >= 3);
 console.log('photos:', await page.$$eval('.photo-thumb', els => els.length));
-await page.click('.photo-thumb'); await page.waitForSelector('dialog[open] .viewer img');
+await (await page.$$('.photo-thumb'))[1].click(); await page.waitForSelector('dialog[open] .viewer img');
 await type('pcap', 'Wedding day'); await type('pdate', 'Jun 1912');
 await new Promise(r => setTimeout(r, 700));
 await clickText('dialog[open] button', 'Use as profile photo'); await new Promise(r => setTimeout(r, 300));
