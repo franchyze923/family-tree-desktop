@@ -6,11 +6,44 @@ nothing hidden, no Save button to forget.
 
 See [docs/PLAN.md](docs/PLAN.md) for the decisions, scope and data model.
 
+## What it does
+
+- **One file per family tree** (`.ftree`). Everything is inside it: people, relationships,
+  facts, notes, photos, research notes, import reports. Copy the file to a USB stick or
+  another computer and open it there. Every change is saved immediately; dated backups
+  are kept in a `Backups` folder next to the tree (once a day on open, before upgrades
+  and imports, and on demand).
+- **People** with names, nicknames, maiden names, living/deceased, fuzzy dates
+  ("about 1890", "between 1910 and 1920"), places, facts and free-text notes.
+- **Families**: parents, spouses (multiple marriages), children (biological, adopted,
+  step, foster), with an interactive tree chart you re-centre by clicking.
+- **Photos** stored inside the tree: click the initial circle on a person or in the
+  people list to set a profile photo; captions, dates, viewer, remove with undo,
+  save a copy out. Resized to 2400 px on the long side plus a thumbnail.
+- **Import from other programs** (GEDCOM 5.5/5.5.1, as exported by Family Tree Maker,
+  Legacy, Ancestry and others; UTF-8, ANSI, UTF-16 and ANSEL encodings). Imports
+  people, families, events, notes and photos. Asks where the photos are and matches
+  them by file name anywhere under that folder, preferring the copy whose folders match
+  the original path; identical pictures are stored once. Live progress with the latest
+  photos spotted, Cancel and Skip the photos. Ends with a report of every photo found
+  and not found that can be saved as text and reopened later. Photos not found are
+  remembered; "Look for them…" on the People list tries another folder, any number of times.
+- **To find out**: a research list of what is missing per person (birth and death
+  dates and places, burial place, parents, marriage date and place, photo), filterable
+  by item, surname and place, printable. Each person's page shows a "Still to find"
+  strip where every item opens the right dialog; items can be marked "couldn't find"
+  with a note, and each person has research notes.
+- Text size control, works fully offline.
+
+Not yet: GEDCOM export, printing of charts and group sheets, installers and code
+signing, auto-update, sources and citations.
+
 ## Stack
 
 - Tauri 2 (Rust backend, system webview) — ~15 MB install, built-in updater
 - React + TypeScript frontend, styled as a classic desktop app
-- SQLite, one `.ftree` file per family tree, photos stored inside it
+- SQLite, one `.ftree` file per family tree, photos stored inside it (it is a plain
+  SQLite database with our own tables; any SQLite tool can open it)
 
 ## Development
 
@@ -44,8 +77,8 @@ Install, in this order (all free):
 Then, in a fresh PowerShell or Command Prompt so the PATH changes are picked up:
 
 ```
-git clone <this repo>
-cd family-tree
+git clone https://github.com/franchyze923/family-tree-desktop.git
+cd family-tree-desktop
 npm install
 npm run tauri dev
 ```
@@ -66,6 +99,12 @@ npm test
 ```
 
 `npm run test:rust` runs the backend unit tests (dates, migrations, people, families,
-events, backups). `npm run test:ui` drives the real UI in headless Chrome against a fake
+events, backups, media, GEDCOM import and photo matching, research list). `npm run test:ui` drives the real UI in headless Chrome against a fake
 Tauri bridge (`tests/smoke/mock-tauri.js`) and writes screenshots to `tests/smoke/shots/`.
 It needs Google Chrome installed. It runs on port 1430, so it can run while `npm run tauri dev` is open.
+
+## Privacy
+
+Family data never leaves the computer. The app makes no network requests. Tree files
+(`*.ftree`) and GEDCOM files (`*.ged`) are ignored by git so they cannot be committed
+to this repository by accident. Test data in `tests/` and in the Rust tests is invented.
