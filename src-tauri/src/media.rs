@@ -42,7 +42,7 @@ fn to_jpeg(img: &DynamicImage, quality: u8) -> AppResult<Vec<u8>> {
 }
 
 pub fn process_bytes(bytes: &[u8]) -> AppResult<ProcessedImage> {
-    let img = decode(bytes)?;
+    let img = if is_heic_bytes(bytes) { decode_heic(bytes)? } else { decode(bytes)? };
     let (w, h) = (img.width(), img.height());
     if w == 0 || h == 0 {
         return Err(AppError::Invalid("That photo is empty.".into()));
@@ -58,14 +58,54 @@ pub fn process_bytes(bytes: &[u8]) -> AppResult<ProcessedImage> {
     })
 }
 
+/// HEIF container: an `ftyp` box whose brands include a HEIC/HEIF family brand.
+pub fn is_heic_bytes(bytes: &[u8]) -> bool {
+    if bytes.len() < 16 || &bytes[4..8] != b"ftyp" {
+        return false;
+    }
+    let size = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize;
+    let end = size.min(bytes.len()).max(16);
+    bytes[8..end].chunks(4).any(|b| matches!(b, b"heic" | b"heix" | b"hevc" | b"hevx" | b"heim" | b"heis" | b"mif1" | b"msf1"))
+}
+
+/// Decode an iPhone/Mac HEIC photo in pure Rust (works the same on Windows and macOS).
+/// Rotation and cropping stored in the container are applied by the decoder.
+fn decode_heic(bytes: &[u8]) -> AppResult<DynamicImage> {
+    let opts = heic_rs::DecodeOptions { layout: heic_rs::PixelLayout::Rgb8, ..Default::default() };
+    match heic_rs::decode(bytes, &opts) {
+        Ok(img) => {
+            let rgb = image::RgbImage::from_raw(img.width, img.height, img.data)
+                .ok_or_else(|| AppError::Other("HEIC decoder returned an unexpected buffer size.".into()))?;
+            Ok(DynamicImage::ImageRgb8(rgb))
+        }
+        Err(e) => {
+            // Rare or unusual files: on macOS the system converter is a second chance.
+            if cfg!(target_os = "macos") {
+                if let Ok(jpeg) = heic_via_sips(bytes) {
+                    return decode(&jpeg);
+                }
+            }
+            Err(AppError::Invalid(format!("This iPhone photo could not be read ({e}). Ask for it to be sent again as a JPEG.")))
+        }
+    }
+}
+
 fn is_heic(path: &Path) -> bool {
     matches!(path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(), Some("heic" | "heif"))
 }
 
-/// macOS can convert HEIC with the built-in `sips` tool; elsewhere we ask for a JPEG.
+/// Fallback only: macOS converts HEIC with the built-in `sips` tool.
+fn heic_via_sips(bytes: &[u8]) -> AppResult<Vec<u8>> {
+    let src = std::env::temp_dir().join(format!("ftree-heic-in-{}-{}.heic", std::process::id(), chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)));
+    std::fs::write(&src, bytes)?;
+    let out = read_heic(&src);
+    let _ = std::fs::remove_file(&src);
+    out
+}
+
 fn read_heic(path: &Path) -> AppResult<Vec<u8>> {
     if !cfg!(target_os = "macos") {
-        return Err(AppError::Invalid("HEIC photos from iPhones are not supported on this computer yet. Please save the photo as a JPEG first.".into()));
+        return Err(AppError::Invalid("This iPhone photo could not be read. Ask for it to be sent again as a JPEG.".into()));
     }
     let tmp = std::env::temp_dir().join(format!("ftree-heic-{}-{}.jpg", std::process::id(), chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)));
     let status = std::process::Command::new("sips")
@@ -83,12 +123,14 @@ fn read_heic(path: &Path) -> AppResult<Vec<u8>> {
     Ok(bytes)
 }
 
-/// The file's bytes as we would process them (HEIC already converted).
+/// The file's raw bytes. HEIC is decoded later, in `process_bytes`, so the fingerprint
+/// of a photo is the same on every platform.
 pub fn read_source(path: &Path) -> AppResult<Vec<u8>> {
     if !path.exists() {
         return Err(AppError::NotFound(format!("Could not find {}", path.display())));
     }
-    if is_heic(path) { read_heic(path) } else { Ok(std::fs::read(path)?) }
+    let _ = is_heic; // extension no longer decides anything; the bytes do
+    Ok(std::fs::read(path)?)
 }
 
 /// Stable fingerprint of a file's contents (FNV-1a 64 plus length), used to spot the
@@ -150,6 +192,31 @@ mod tests {
         let p = process_file(path).unwrap();
         assert!(p.width > 0 && p.width <= MAX_EDGE);
         assert_eq!(p.mime, "image/jpeg");
+    }
+
+    #[test]
+    fn heic_magic_is_detected_from_bytes() {
+        let mut heic = vec![0, 0, 0, 24];
+        heic.extend_from_slice(b"ftypheic");
+        heic.extend_from_slice(&[0, 0, 0, 0]);
+        heic.extend_from_slice(b"mif1heic");
+        assert!(is_heic_bytes(&heic));
+        assert!(!is_heic_bytes(&test_png(4, 4)));
+        let mut mp4 = vec![0, 0, 0, 20];
+        mp4.extend_from_slice(b"ftypisom");
+        mp4.extend_from_slice(&[0, 0, 0, 0]);
+        mp4.extend_from_slice(b"isom");
+        assert!(!is_heic_bytes(&mp4));
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn heic_decodes_in_pure_rust_without_sips() {
+        // The system sample is a real HEIC; decode it through heic-rs directly.
+        let bytes = std::fs::read("/System/Library/Desktop Pictures/Mac Blue.heic").unwrap();
+        assert!(is_heic_bytes(&bytes));
+        let img = decode_heic(&bytes).unwrap();
+        assert_eq!((img.width(), img.height()), (6016, 6016));
     }
 
     #[test]

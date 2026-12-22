@@ -88,9 +88,9 @@ npm run tauri dev
 installers show a SmartScreen "unrecognised app" warning on first run; click
 "More info" then "Run anyway". Code signing removes that and is a later step.
 
-Notes for Windows: HEIC photos (iPhone) convert via `sips` on macOS only; on Windows
-they are reported as "could not add" until a converter is wired in. Headless UI tests
-need Google Chrome at its default install path.
+Notes for Windows: iPhone HEIC photos are decoded in pure Rust (the `heic-rs` crate),
+so no converter needs installing. Headless UI tests need Google Chrome at its default
+install path.
 
 ## Tests
 
