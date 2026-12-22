@@ -367,7 +367,7 @@ function reportText(r: ImportReport): string {
     `Import report — ${r.file_name || "family file"} — ${r.when ? new Date(r.when).toLocaleString() : new Date().toLocaleString()}`,
     "",
     `People: ${r.people}`, `Families: ${r.families}`, `Facts and dates: ${r.events}`, `Notes: ${r.notes}`,
-    `Photos added: ${r.photos_added}`, `Photos not added: ${r.photos_missing}`,
+    `Photos added: ${r.photos_added}${r.photos_deduplicated ? ` (${r.photos_deduplicated} were duplicates of pictures already stored)` : ""}`, `Photos not added: ${r.photos_missing}`,
     "",
   ];
   if (r.photos_not_found.length) {
@@ -377,7 +377,7 @@ function reportText(r: ImportReport): string {
   }
   if (r.photos_found.length) {
     lines.push(`PHOTOS ADDED (${r.photos_found.length})`, "");
-    for (const p of r.photos_found) lines.push(`${p.person}\t${p.file}`);
+    for (const p of r.photos_found) lines.push(`${p.person}\t${p.file}${p.reason ? `\t${p.reason}` : ""}`);
     lines.push("");
   }
   if (r.warnings.length) {
@@ -386,7 +386,7 @@ function reportText(r: ImportReport): string {
   return lines.join("\n");
 }
 
-function PhotoList({ title, items, showReason }: { title: string; items: PhotoOutcome[]; showReason?: boolean }) {
+function PhotoList({ title, items }: { title: string; items: PhotoOutcome[]; showReason?: boolean }) {
   if (items.length === 0) return null;
   const byPerson = new Map<string, PhotoOutcome[]>();
   for (const p of items) byPerson.set(p.person, [...(byPerson.get(p.person) ?? []), p]);
@@ -397,7 +397,7 @@ function PhotoList({ title, items, showReason }: { title: string; items: PhotoOu
         {[...byPerson.entries()].map(([person, list]) => (
           <li key={person}>
             <strong>{person}</strong>
-            <ul>{list.map((p, i) => <li key={i}>{p.file.split(/[\\/]/).pop()}{showReason && p.reason !== "not found" ? ` (${p.reason})` : ""}</li>)}</ul>
+            <ul>{list.map((p, i) => <li key={i}>{p.file.split(/[\\/]/).pop()}{p.reason && p.reason !== "not found" ? <span className="muted"> — {p.reason}</span> : ""}</li>)}</ul>
           </li>
         ))}
       </ul>
@@ -414,7 +414,10 @@ function ReportBody({ report }: { report: ImportReport }) {
           <tr><th>Families</th><td>{report.families}</td></tr>
           <tr><th>Facts and dates</th><td>{report.events}</td></tr>
           <tr><th>Notes</th><td>{report.notes}</td></tr>
-          <tr><th>Photos</th><td>{report.photos_added} added{report.photos_missing ? `, ${report.photos_missing} could not be found` : ""}</td></tr>
+          <tr><th>Photos</th><td>
+            {report.photos_added} added{report.photos_missing ? `, ${report.photos_missing} could not be found` : ""}
+            {report.photos_deduplicated > 0 && <div className="muted">{report.photos_deduplicated} of those were the same picture as one already in the tree, so they were linked rather than stored again.</div>}
+          </td></tr>
           {report.sources_skipped > 0 && <tr><th>Sources</th><td>{report.sources_skipped} skipped (not supported yet)</td></tr>}
         </tbody>
       </table>

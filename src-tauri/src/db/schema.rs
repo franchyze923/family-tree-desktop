@@ -146,6 +146,11 @@ pub const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX idx_missing_photo_open ON missing_photo(resolved_at) WHERE resolved_at IS NULL;
     "#,
+    // v5: fingerprint of the source file so the same picture is stored once
+    r#"
+    ALTER TABLE media ADD COLUMN content_hash TEXT;
+    CREATE INDEX idx_media_hash ON media(content_hash);
+    "#,
 ];
 
 pub const CURRENT_VERSION: i32 = MIGRATIONS.len() as i32;

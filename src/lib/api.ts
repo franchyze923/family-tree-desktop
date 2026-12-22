@@ -287,6 +287,7 @@ export interface ImportReport {
   events: number;
   notes: number;
   photos_added: number;
+  photos_deduplicated: number;
   photos_missing: number;
   sources_skipped: number;
   warnings: string[];

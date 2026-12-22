@@ -38,6 +38,9 @@ pub struct ImportReport {
     pub events: usize,
     pub notes: usize,
     pub photos_added: usize,
+    /// Of those added, how many were the same picture as one already in the tree.
+    #[serde(default)]
+    pub photos_deduplicated: usize,
     pub photos_missing: usize,
     pub sources_skipped: usize,
     pub warnings: Vec<String>,
@@ -138,14 +141,7 @@ pub fn find_missing_photos(db: &Database, dir: &Path, control: &ImportControl) -
     let index = index_folder(dir, control)?;
     let mut report = PhotoSearchReport { folder: dir.display().to_string(), ..Default::default() };
     let total = pending.len();
-    let resolved: Vec<(missing_photos::MissingPhoto, Option<PathBuf>)> = pending
-        .into_iter()
-        .map(|m| {
-            let name = Path::new(&m.file.replace('\\', "/")).file_name().map(|n| n.to_string_lossy().to_lowercase());
-            let hit = name.and_then(|n| index.get(&n).cloned());
-            (m, hit)
-        })
-        .collect();
+    let resolved: Vec<(missing_photos::MissingPhoto, Option<(PathBuf, String)>)> = pending.into_iter().map(|m| { let hit = lookup(&index, &m.file); (m, hit) }).collect();
     let matched = resolved.iter().filter(|(_, p)| p.is_some()).count();
     (control.progress)(ImportProgress {
         phase: "matching".into(), done: 0, total,
@@ -160,21 +156,24 @@ pub fn find_missing_photos(db: &Database, dir: &Path, control: &ImportControl) -
         if i % 5 == 0 {
             control.report("photos", i, total, format!("Adding photos: {i} of {total}"));
         }
-        let Some(path) = path else {
+        let Some((path, note)) = path else {
             report.not_found.push(PhotoOutcome { person: m.person_name, file: m.file, reason: "not found".into() });
             continue;
         };
-        match crate::media::process_file(&path).and_then(|img| {
-            let mid = media::insert(&tx, &img)?;
+        match store_photo(&tx, &path).and_then(|(mid, existed)| {
             media::link(&tx, mid, "person", m.person_id)?;
             let has_profile: bool = tx.query_row("SELECT profile_media_id IS NOT NULL FROM person WHERE id=?1", [m.person_id], |r| r.get(0))?;
             if m.is_primary || !has_profile {
                 media::set_profile(&tx, m.person_id, Some(mid))?;
             }
             missing_photos::resolve(&tx, m.id)?;
-            Ok(())
+            Ok(existed)
         }) {
-            Ok(()) => report.found.push(PhotoOutcome { person: m.person_name, file: path.display().to_string(), reason: String::new() }),
+            Ok(existed) => report.found.push(PhotoOutcome {
+                person: m.person_name,
+                file: path.display().to_string(),
+                reason: join_notes(&note, if existed { "same picture as one already stored, linked instead of copied" } else { "" }),
+            }),
             Err(e) => report.not_found.push(PhotoOutcome { person: m.person_name, file: m.file, reason: format!("could not be read: {e}") }),
         }
     }
@@ -188,11 +187,14 @@ fn cancelled_error() -> AppError {
     AppError::Invalid("Import cancelled. Nothing was added.".into())
 }
 
-/// Every file under `dir`, keyed by lower-cased file name, so photos can be found
-/// wherever they were moved to. Capped so a huge drive cannot hang the import.
-fn index_folder(dir: &Path, control: &ImportControl) -> AppResult<HashMap<String, PathBuf>> {
+type FileIndex = HashMap<String, Vec<PathBuf>>;
+
+/// Every file under `dir`, keyed by lower-cased file name (all copies kept), so photos
+/// can be found wherever they were moved to. Capped so a huge drive cannot hang the import.
+fn index_folder(dir: &Path, control: &ImportControl) -> AppResult<FileIndex> {
     const MAX_FILES: usize = 200_000;
-    let mut index = HashMap::new();
+    let mut index: FileIndex = HashMap::new();
+    let mut files = 0usize;
     let mut folders = 0usize;
     let mut stack = vec![dir.to_path_buf()];
     control.report("indexing", 0, 0, format!("Looking through {}", dir.display()));
@@ -206,7 +208,7 @@ fn index_folder(dir: &Path, control: &ImportControl) -> AppResult<HashMap<String
         folders += 1;
         if folders % 5 == 0 {
             let shown = d.strip_prefix(dir).map(|r| r.to_path_buf()).unwrap_or_else(|_| d.clone());
-            control.report("indexing", index.len(), folders, format!("{} files in {} folders so far — in {}", index.len(), folders, shown.display()));
+            control.report("indexing", files, folders, format!("{files} files in {folders} folders so far — in {}", shown.display()));
         }
         let Ok(entries) = std::fs::read_dir(&d) else { continue };
         for entry in entries.flatten() {
@@ -218,15 +220,82 @@ fn index_folder(dir: &Path, control: &ImportControl) -> AppResult<HashMap<String
             if path.is_dir() {
                 stack.push(path);
             } else {
-                index.entry(name.to_lowercase()).or_insert(path);
-                if index.len() >= MAX_FILES {
+                index.entry(name.to_lowercase()).or_default().push(path);
+                files += 1;
+                if files >= MAX_FILES {
                     return Ok(index);
                 }
             }
         }
     }
-    control.report("indexing", index.len(), folders, format!("{} files in {} folders", index.len(), folders));
+    control.report("indexing", files, folders, format!("{files} files in {folders} folders"));
     Ok(index)
+}
+
+/// Lower-cased path components of a GEDCOM file reference, Windows or POSIX style.
+fn ref_components(file: &str) -> Vec<String> {
+    file.replace('\\', "/")
+        .split('/')
+        .map(|c| c.trim().to_lowercase())
+        .filter(|c| !c.is_empty() && !c.ends_with(':'))
+        .collect()
+}
+
+/// Among several files with the right name, choose the one whose folders best match
+/// the original path. Identical copies (same size) tie and the shortest path wins;
+/// otherwise prefer the larger file (originals over thumbnails). Returns a note when
+/// the copies differ, so the report can say which one was used.
+fn pick_candidate(original: &str, candidates: &[PathBuf]) -> (PathBuf, String) {
+    if candidates.len() == 1 {
+        return (candidates[0].clone(), String::new());
+    }
+    let want = ref_components(original);
+    let want_dirs: Vec<&String> = want.iter().rev().skip(1).collect(); // parents, innermost first
+    let score = |c: &PathBuf| -> usize {
+        let parts: Vec<String> = c.parent().map(|p| p.components().map(|x| x.as_os_str().to_string_lossy().to_lowercase()).collect()).unwrap_or_default();
+        parts.iter().rev().zip(want_dirs.iter()).take_while(|(a, b)| a == *b).count()
+    };
+    let size = |c: &PathBuf| std::fs::metadata(c).map(|m| m.len()).unwrap_or(0);
+    let mut ranked: Vec<(&PathBuf, usize, u64)> = candidates.iter().map(|c| (c, score(c), size(c))).collect();
+    let all_same_size = ranked.iter().all(|(_, _, sz)| *sz == ranked[0].2);
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.cmp(&a.2)).then(a.0.as_os_str().len().cmp(&b.0.as_os_str().len())));
+    let best = ranked[0].0.clone();
+    let note = if all_same_size {
+        format!("{} identical copies in the folder", candidates.len())
+    } else {
+        let shown = best.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        format!("{} different files share this name; used the one in “{}”", candidates.len(), shown)
+    };
+    (best, note)
+}
+
+fn lookup(index: &FileIndex, file: &str) -> Option<(PathBuf, String)> {
+    let name = Path::new(&file.replace('\\', "/")).file_name()?.to_string_lossy().to_lowercase();
+    index.get(&name).map(|c| pick_candidate(file, c))
+}
+
+/// Store a photo once per distinct picture: returns the media id and whether it was
+/// already in the tree (then it is just linked to another person).
+fn store_photo(conn: &Connection, path: &Path) -> AppResult<(i64, bool)> {
+    let bytes = crate::media::read_source(path)?;
+    let hash = crate::media::fingerprint(&bytes);
+    if let Some(id) = media::find_by_hash(conn, &hash)? {
+        return Ok((id, true));
+    }
+    let img = crate::media::process_bytes(&bytes).map_err(|e| match e {
+        AppError::Invalid(msg) => AppError::Invalid(format!("{}: {msg}", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())),
+        other => other,
+    })?;
+    Ok((media::insert_with_hash(conn, &img, Some(&hash))?, false))
+}
+
+fn join_notes(a: &str, b: &str) -> String {
+    match (a.is_empty(), b.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => a.to_string(),
+        (true, false) => b.to_string(),
+        _ => format!("{a}; {b}"),
+    }
 }
 
 struct PendingPhoto {
@@ -240,7 +309,7 @@ struct Importer<'a> {
     conn: &'a Connection,
     roots: &'a [Node],
     base_dir: Option<&'a Path>,
-    media_index: HashMap<String, PathBuf>,
+    media_index: FileIndex,
     control: &'a ImportControl<'a>,
     notes: HashMap<String, String>,
     objects: HashMap<String, (String, bool)>, // xref -> (file, primary)
@@ -251,7 +320,7 @@ struct Importer<'a> {
 }
 
 impl<'a> Importer<'a> {
-    fn new(conn: &'a Connection, roots: &'a [Node], base_dir: Option<&'a Path>, media_index: HashMap<String, PathBuf>, control: &'a ImportControl<'a>) -> Self {
+    fn new(conn: &'a Connection, roots: &'a [Node], base_dir: Option<&'a Path>, media_index: FileIndex, control: &'a ImportControl<'a>) -> Self {
         let notes = roots
             .iter()
             .filter(|r| r.tag == "NOTE")
@@ -473,7 +542,7 @@ impl<'a> Importer<'a> {
             return Ok(());
         }
         // Work out up front which photos we can actually find, so the UI can say so.
-        let resolved: Vec<(PendingPhoto, Option<PathBuf>)> = pending.into_iter().map(|p| { let r = self.resolve_file(&p.file); (p, r) }).collect();
+        let resolved: Vec<(PendingPhoto, Option<(PathBuf, String)>)> = pending.into_iter().map(|p| { let r = self.resolve_file(&p.file); (p, r) }).collect();
         let total = resolved.len();
         let matched = resolved.iter().filter(|(_, r)| r.is_some()).count();
         (self.control.progress)(ImportProgress {
@@ -499,23 +568,26 @@ impl<'a> Importer<'a> {
             if i % 5 == 0 {
                 self.control.report("photos", i, total, format!("Adding photos: {i} of {total}"));
             }
-            let Some(path) = path else {
+            let Some((path, note)) = path else {
                 self.report.photos_missing += 1;
                 missing_photos::add(self.conn, p.person_id, &p.file, p.primary, "not found")?;
                 self.report.photos_not_found.push(PhotoOutcome { person: p.person_name, file: p.file, reason: "not found".into() });
                 continue;
             };
-            match crate::media::process_file(&path).and_then(|img| {
-                let mid = media::insert(self.conn, &img)?;
+            match store_photo(self.conn, &path).and_then(|(mid, existed)| {
                 media::link(self.conn, mid, "person", p.person_id)?;
                 if p.primary {
                     media::set_profile(self.conn, p.person_id, Some(mid))?;
                 }
-                Ok(())
+                Ok(existed)
             }) {
-                Ok(()) => {
+                Ok(existed) => {
                     self.report.photos_added += 1;
-                    self.report.photos_found.push(PhotoOutcome { person: p.person_name, file: path.to_string_lossy().to_string(), reason: String::new() });
+                    if existed {
+                        self.report.photos_deduplicated += 1;
+                    }
+                    let reason = join_notes(&note, if existed { "same picture as one already stored, linked instead of copied" } else { "" });
+                    self.report.photos_found.push(PhotoOutcome { person: p.person_name, file: path.to_string_lossy().to_string(), reason });
                 }
                 Err(e) => {
                     self.report.photos_missing += 1;
@@ -529,12 +601,10 @@ impl<'a> Importer<'a> {
 
     /// Absolute path, path relative to the .ged file, the file name next to it,
     /// or the same file name anywhere under the chosen photo folder.
-    fn resolve_file(&self, file: &str) -> Option<PathBuf> {
+    fn resolve_file(&self, file: &str) -> Option<(PathBuf, String)> {
         let cleaned = file.trim().replace('\\', "/");
-        if let Some(name) = Path::new(&cleaned).file_name() {
-            if let Some(p) = self.media_index.get(&name.to_string_lossy().to_lowercase()) {
-                return Some(p.clone());
-            }
+        if let Some(hit) = lookup(&self.media_index, &cleaned) {
+            return Some(hit);
         }
         let candidates: Vec<PathBuf> = {
             let mut v = vec![PathBuf::from(&cleaned)];
@@ -547,7 +617,7 @@ impl<'a> Importer<'a> {
             }
             v
         };
-        candidates.into_iter().find(|c| c.is_file())
+        candidates.into_iter().find(|c| c.is_file()).map(|p| (p, String::new()))
     }
 }
 
@@ -745,6 +815,35 @@ mod tests {
         let report = import_text(&db, ged, None, Some(&dir), &silent()).unwrap();
         assert_eq!(report.photos_added, 1, "case-insensitive match in a subfolder");
         assert_eq!(report.photos_missing, 1, "recycle bins are not searched");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn duplicate_names_prefer_matching_folders_and_identical_pictures_are_stored_once() {
+        let dir = std::env::temp_dir().join(format!("ftree-dupes-{}", std::process::id()));
+        let good = dir.join("Pictures").join("Album1952");
+        let backup = dir.join("Backup of Pictures").join("Album1952");
+        let other = dir.join("Misc");
+        for d in [&good, &backup, &other] { std::fs::create_dir_all(d).unwrap(); }
+        let picture = crate::media::test_png(200, 150);
+        std::fs::write(good.join("scan001.jpg"), &picture).unwrap();       // the right one
+        std::fs::write(backup.join("scan001.jpg"), &picture).unwrap();     // identical copy
+        std::fs::write(other.join("scan001.jpg"), crate::media::test_png(20, 20)).unwrap(); // a different file with the same name
+        std::fs::write(other.join("mum.png"), &picture).unwrap();          // same picture under another name
+        let ged = "0 HEAD\n1 CHAR UTF-8\n\
+0 @I1@ INDI\n1 NAME Ann /Lee/\n1 OBJE\n2 FILE C:\\Old\\Pictures\\Album1952\\scan001.jpg\n\
+0 @I2@ INDI\n1 NAME Bob /Lee/\n1 OBJE\n2 FILE C:\\Old\\Misc\\mum.png\n0 TRLR\n";
+        let db = test_db();
+        let report = import_text(&db, ged, None, Some(&dir), &silent()).unwrap();
+        assert_eq!(report.photos_added, 2);
+        assert_eq!(report.photos_deduplicated, 1, "Bob's mum.png is the same picture as Ann's scan");
+        let ann = &report.photos_found[0];
+        assert!(ann.file.replace('\\', "/").ends_with("Pictures/Album1952/scan001.jpg"), "{}", ann.file);
+        assert!(ann.reason.contains("3 different files share this name"), "{}", ann.reason);
+        let rows: i64 = db.conn.query_row("SELECT COUNT(*) FROM media", [], |r| r.get(0)).unwrap();
+        assert_eq!(rows, 1, "one stored picture linked to two people");
+        let links: i64 = db.conn.query_row("SELECT COUNT(*) FROM media_link", [], |r| r.get(0)).unwrap();
+        assert_eq!(links, 2);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

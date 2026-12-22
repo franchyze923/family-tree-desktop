@@ -25,11 +25,22 @@ fn check_owner(owner_type: &str) -> AppResult<()> {
 }
 
 pub fn insert(conn: &Connection, img: &ProcessedImage) -> AppResult<i64> {
+    insert_with_hash(conn, img, None)
+}
+
+pub fn insert_with_hash(conn: &Connection, img: &ProcessedImage, content_hash: Option<&str>) -> AppResult<i64> {
     conn.execute(
-        "INSERT INTO media (kind, original, thumbnail, mime, width, height, created_at) VALUES ('photo', ?1, ?2, ?3, ?4, ?5, ?6)",
-        params![img.original, img.thumbnail, img.mime, img.width, img.height, now()],
+        "INSERT INTO media (kind, original, thumbnail, mime, width, height, created_at, content_hash) VALUES ('photo', ?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![img.original, img.thumbnail, img.mime, img.width, img.height, now(), content_hash],
     )?;
     Ok(conn.last_insert_rowid())
+}
+
+/// A photo already stored from a file with this fingerprint, if any.
+pub fn find_by_hash(conn: &Connection, content_hash: &str) -> AppResult<Option<i64>> {
+    Ok(conn
+        .query_row("SELECT id FROM media WHERE content_hash=?1 AND deleted_at IS NULL ORDER BY id LIMIT 1", [content_hash], |r| r.get(0))
+        .optional()?)
 }
 
 pub fn link(conn: &Connection, media_id: i64, owner_type: &str, owner_id: i64) -> AppResult<()> {

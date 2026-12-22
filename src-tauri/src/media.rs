@@ -83,11 +83,27 @@ fn read_heic(path: &Path) -> AppResult<Vec<u8>> {
     Ok(bytes)
 }
 
-pub fn process_file(path: &Path) -> AppResult<ProcessedImage> {
+/// The file's bytes as we would process them (HEIC already converted).
+pub fn read_source(path: &Path) -> AppResult<Vec<u8>> {
     if !path.exists() {
         return Err(AppError::NotFound(format!("Could not find {}", path.display())));
     }
-    let bytes = if is_heic(path) { read_heic(path)? } else { std::fs::read(path)? };
+    if is_heic(path) { read_heic(path) } else { Ok(std::fs::read(path)?) }
+}
+
+/// Stable fingerprint of a file's contents (FNV-1a 64 plus length), used to spot the
+/// same picture stored under different names or in copied folders.
+pub fn fingerprint(bytes: &[u8]) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("{h:016x}-{}", bytes.len())
+}
+
+pub fn process_file(path: &Path) -> AppResult<ProcessedImage> {
+    let bytes = read_source(path)?;
     process_bytes(&bytes).map_err(|e| match e {
         AppError::Invalid(msg) => AppError::Invalid(format!("{}: {msg}", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())),
         other => other,
