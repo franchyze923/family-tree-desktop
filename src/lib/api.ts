@@ -180,9 +180,10 @@ export function shortName(p: { given_names: string; surname: string }, max: numb
 
 export function lifeSpan(p: PersonSummary): string {
   const b = p.birth_display;
-  const d = p.death_display || (p.is_living ? "" : "?");
+  const d = p.death_display;
   if (!b && !d) return p.is_living ? "" : "deceased";
-  return `${b || "?"} – ${d || (p.is_living ? "living" : "?")}`;
+  if (p.is_living) return `${b} – living`;
+  return `${b || "?"} – ${d || "?"}`;
 }
 
 export const FACT_LABELS: Record<string, string> = {
