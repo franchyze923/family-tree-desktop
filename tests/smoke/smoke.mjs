@@ -15,6 +15,16 @@ const clickText = async (sel, text) => {
   if (!handle.asElement()) throw new Error(`no ${sel} with text "${text}"`);
   await handle.asElement().click();
 };
+
+// First run: the guide shows itself. Page through it.
+await page.waitForFunction(() => [...document.querySelectorAll('dialog[open] h2')].some(h => h.textContent === 'Welcome to Family Tree'));
+await shot('0-guide');
+let guidePages = 1;
+while (!(await page.$eval('dialog[open] .dialog-foot .btn.primary', e => e.textContent.includes('start')))) { await page.click('dialog[open] .dialog-foot .btn.primary'); guidePages++; }
+console.log('guide pages:', guidePages, '| last title:', await page.$eval('dialog[open] h2', e => e.textContent));
+await page.click('dialog[open] .dialog-foot .btn.primary');
+await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+console.log('guide remembered as seen:', await page.evaluate(() => localStorage.getItem('familytree.guide.seen')));
 const type = async (id, text) => { await page.click(`#${id}`); await page.type(`#${id}`, text); };
 
 await page.waitForSelector('.welcome'); await shot('1-welcome');

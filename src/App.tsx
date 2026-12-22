@@ -7,6 +7,7 @@ import { PersonPage } from "./screens/PersonPage";
 import { TreeView } from "./screens/TreeView";
 import { ResearchList } from "./screens/ResearchList";
 import { Gap } from "./lib/api";
+import { Guide } from "./components/Guide";
 import { TreeLogo } from "./components/TreeLogo";
 
 type Screen = { name: "people" } | { name: "person"; id: number; gap?: Gap | null } | { name: "tree"; focusId: number | null } | { name: "research" };
@@ -16,6 +17,7 @@ export default function App() {
   const [tree, setTree] = useState<TreeInfo | null>(null);
   const [screen, setScreen] = useState<Screen>({ name: "people" });
   const [history, setHistory] = useState<Screen[]>([]);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -94,9 +96,11 @@ export default function App() {
           <button className="btn" onClick={backup}>💾 Back up</button>
           <button className="btn" onClick={() => zoom(-0.1)} aria-label="Smaller text" disabled={settings.text_zoom <= 0.8}>A−</button>
           <button className="btn" onClick={() => zoom(0.1)} aria-label="Larger text" disabled={settings.text_zoom >= 2}>A+</button>
+          <button className="btn" onClick={() => setGuideOpen(true)}>? Help</button>
           <button className="btn" onClick={closeTree}>Close tree</button>
         </div>
       )}
+      <Guide open={guideOpen} onClose={() => setGuideOpen(false)} />
       <div className="main">
         {!tree ? (
           <Welcome settings={settings} onOpened={opened} onError={onError} />

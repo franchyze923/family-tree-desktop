@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { api, AppSettings, TreeInfo } from "../lib/api";
 import { TreeLogo } from "../components/TreeLogo";
 import { GedcomImporter } from "../components/GedcomImporter";
+import { Guide, guideSeen } from "../components/Guide";
 
 const FILTER = [{ name: "Family Tree", extensions: ["ftree"] }];
 
@@ -10,6 +12,7 @@ export function Welcome({ settings, onOpened, onError }: {
   onOpened: (t: TreeInfo) => void;
   onError: (e: unknown) => void;
 }) {
+  const [guideOpen, setGuideOpen] = useState(() => !guideSeen());
   const createNew = async () => {
     try {
       const dir = await api.defaultTreeDir();
@@ -40,6 +43,7 @@ export function Welcome({ settings, onOpened, onError }: {
           <div>
             <h1>Family Tree</h1>
             <p className="lead">Everything you enter is saved automatically into one family file. There is no Save button.</p>
+            <button className="btn link" onClick={() => setGuideOpen(true)}>How does this work?</button>
           </div>
         </div>
         <div className="actions">
@@ -55,6 +59,7 @@ export function Welcome({ settings, onOpened, onError }: {
             onError={onError}
           />
         </div>
+        <Guide open={guideOpen} onClose={() => setGuideOpen(false)} />
         {settings.recent_files.length > 0 && (
           <div className="recent">
             <h2>Recently opened</h2>
