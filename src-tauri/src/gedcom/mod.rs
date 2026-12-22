@@ -51,17 +51,45 @@ pub fn preview(path: &Path) -> AppResult<GedcomPreview> {
     })
 }
 
-pub fn import_file(db: &Database, path: &Path) -> AppResult<ImportReport> {
+pub fn import_file(db: &Database, path: &Path, media_dir: Option<&Path>) -> AppResult<ImportReport> {
     let text = encoding::decode(&std::fs::read(path)?);
-    import_text(db, &text, path.parent())
+    import_text(db, &text, path.parent(), media_dir)
 }
 
-pub fn import_text(db: &Database, text: &str, base_dir: Option<&Path>) -> AppResult<ImportReport> {
+pub fn import_text(db: &Database, text: &str, base_dir: Option<&Path>, media_dir: Option<&Path>) -> AppResult<ImportReport> {
     let roots = parser::parse(text);
+    let index = media_dir.map(index_folder).unwrap_or_default();
     let tx = db.conn.unchecked_transaction()?;
-    let report = Importer::new(&tx, &roots, base_dir).run()?;
+    let report = Importer::new(&tx, &roots, base_dir, index).run()?;
     tx.commit()?;
     Ok(report)
+}
+
+/// Every file under `dir`, keyed by lower-cased file name, so photos can be found
+/// wherever they were moved to. Capped so a huge drive cannot hang the import.
+fn index_folder(dir: &Path) -> HashMap<String, PathBuf> {
+    const MAX_FILES: usize = 200_000;
+    let mut index = HashMap::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&d) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') || name == "#recycle" || name == "@eaDir" {
+                continue;
+            }
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                index.entry(name.to_lowercase()).or_insert(path);
+                if index.len() >= MAX_FILES {
+                    return index;
+                }
+            }
+        }
+    }
+    index
 }
 
 struct PendingPhoto {
@@ -74,6 +102,7 @@ struct Importer<'a> {
     conn: &'a Connection,
     roots: &'a [Node],
     base_dir: Option<&'a Path>,
+    media_index: HashMap<String, PathBuf>,
     notes: HashMap<String, String>,
     objects: HashMap<String, (String, bool)>, // xref -> (file, primary)
     ids: HashMap<String, i64>,                // INDI xref -> person id
@@ -83,7 +112,7 @@ struct Importer<'a> {
 }
 
 impl<'a> Importer<'a> {
-    fn new(conn: &'a Connection, roots: &'a [Node], base_dir: Option<&'a Path>) -> Self {
+    fn new(conn: &'a Connection, roots: &'a [Node], base_dir: Option<&'a Path>, media_index: HashMap<String, PathBuf>) -> Self {
         let notes = roots
             .iter()
             .filter(|r| r.tag == "NOTE")
@@ -94,7 +123,7 @@ impl<'a> Importer<'a> {
             .filter(|r| r.tag == "OBJE")
             .filter_map(|r| r.xref.clone().map(|x| (x, (object_file(r), object_primary(r)))))
             .collect();
-        Importer { conn, roots, base_dir, notes, objects, ids: HashMap::new(), pedigree: HashMap::new(), photos: vec![], report: ImportReport::default() }
+        Importer { conn, roots, base_dir, media_index, notes, objects, ids: HashMap::new(), pedigree: HashMap::new(), photos: vec![], report: ImportReport::default() }
     }
 
     fn run(mut self) -> AppResult<ImportReport> {
@@ -311,9 +340,15 @@ impl<'a> Importer<'a> {
         }
     }
 
-    /// Absolute path, path relative to the .ged file, or just the file name next to it.
+    /// Absolute path, path relative to the .ged file, the file name next to it,
+    /// or the same file name anywhere under the chosen photo folder.
     fn resolve_file(&self, file: &str) -> Option<PathBuf> {
         let cleaned = file.trim().replace('\\', "/");
+        if let Some(name) = Path::new(&cleaned).file_name() {
+            if let Some(p) = self.media_index.get(&name.to_string_lossy().to_lowercase()) {
+                return Some(p.clone());
+            }
+        }
         let candidates: Vec<PathBuf> = {
             let mut v = vec![PathBuf::from(&cleaned)];
             if let Some(base) = self.base_dir {
@@ -429,7 +464,7 @@ mod tests {
     #[test]
     fn imports_people_families_events_and_notes() {
         let db = test_db();
-        let report = import_text(&db, SAMPLE, None).unwrap();
+        let report = import_text(&db, SAMPLE, None, None).unwrap();
         assert_eq!(report.people, 4);
         assert_eq!(report.families, 1);
         assert_eq!(report.sources_skipped, 1);
@@ -476,7 +511,7 @@ mod tests {
     fn mary_born_1892_is_not_living() {
         // Sanity on the 110-year rule: 2026 - 1892 = 134.
         let db = test_db();
-        import_text(&db, SAMPLE, None).unwrap();
+        import_text(&db, SAMPLE, None, None).unwrap();
         let mary = people::list(&db.conn, "Mary").unwrap().remove(0);
         assert!(!mary.is_living);
     }
@@ -497,11 +532,27 @@ mod tests {
         std::fs::write(dir.join("john.png"), crate::media::test_png(300, 200)).unwrap();
         let ged = "0 HEAD\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME John /Smith/\n1 OBJE\n2 FILE C:\\Users\\old\\Pictures\\john.png\n1 OBJE @O1@\n0 @O1@ OBJE\n1 FILE missing.jpg\n0 TRLR\n";
         let db = test_db();
-        let report = import_text(&db, ged, Some(&dir)).unwrap();
+        let report = import_text(&db, ged, Some(&dir), None).unwrap();
         assert_eq!(report.photos_added, 1);
         assert_eq!(report.photos_missing, 1);
         let john = people::list(&db.conn, "").unwrap().remove(0);
         assert!(john.profile_media_id.is_some());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn finds_photos_by_name_under_a_chosen_folder() {
+        let dir = std::env::temp_dir().join(format!("ftree-gedmedia-{}", std::process::id()));
+        let deep = dir.join("Pictures").join("Old Albums");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::create_dir_all(dir.join("#recycle")).unwrap();
+        std::fs::write(deep.join("Grandma.PNG"), crate::media::test_png(120, 80)).unwrap();
+        std::fs::write(dir.join("#recycle").join("gone.png"), crate::media::test_png(10, 10)).unwrap();
+        let ged = "0 HEAD\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME Ann /Lee/\n1 OBJE\n2 FILE Z:\\Media\\grandma.png\n1 OBJE\n2 FILE Z:\\Media\\gone.png\n0 TRLR\n";
+        let db = test_db();
+        let report = import_text(&db, ged, None, Some(&dir)).unwrap();
+        assert_eq!(report.photos_added, 1, "case-insensitive match in a subfolder");
+        assert_eq!(report.photos_missing, 1, "recycle bins are not searched");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

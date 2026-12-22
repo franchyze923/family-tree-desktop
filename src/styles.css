@@ -297,3 +297,8 @@ dialog.wide { width: min(70rem, 94vw); }
   .research-rows .gap-fill { border: 1px solid #000; color: #000; background: none; }
   body { background: #fff; }
 }
+
+.media-pick { margin: 0.75rem 0; padding: 0.75rem 0.9rem; background: #f6ecd4; border-radius: var(--radius); }
+.media-pick p { margin: 0 0 0.5rem; }
+.media-pick-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.media-pick .path { word-break: break-all; font-size: 0.9rem; }

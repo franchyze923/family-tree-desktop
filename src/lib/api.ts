@@ -287,5 +287,5 @@ export interface ImportReport {
 }
 export const gedcom = {
   preview: (path: string) => invoke<GedcomPreview>("preview_gedcom", { path }),
-  import: (path: string) => invoke<ImportReport>("import_gedcom", { path }),
+  import: (path: string, mediaDir: string | null) => invoke<ImportReport>("import_gedcom", { path, mediaDir }),
 };

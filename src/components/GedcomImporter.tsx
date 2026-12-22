@@ -25,6 +25,14 @@ export function GedcomImporter({ mode, className, label, peopleCount, onImported
   onError: (e: unknown) => void;
 }) {
   const [stage, setStage] = useState<Stage>({ name: "idle" });
+  const [mediaDir, setMediaDir] = useState<string | null>(null);
+
+  const chooseMediaDir = async () => {
+    try {
+      const picked = await open({ title: "Choose the folder that holds the photos", directory: true, multiple: false });
+      if (picked) setMediaDir(Array.isArray(picked) ? picked[0] : picked);
+    } catch (e) { onError(e); }
+  };
 
   const start = async () => {
     try {
@@ -32,6 +40,7 @@ export function GedcomImporter({ mode, className, label, peopleCount, onImported
       if (!picked) return;
       const path = Array.isArray(picked) ? picked[0] : picked;
       const preview = await gedcom.preview(path);
+      setMediaDir(null);
       setStage({ name: "confirm", path, preview });
     } catch (e) { onError(e); }
   };
@@ -49,7 +58,7 @@ export function GedcomImporter({ mode, className, label, peopleCount, onImported
         tree = await api.newTree(dest);
       }
       setStage({ name: "working", path });
-      const report = await gedcom.import(path);
+      const report = await gedcom.import(path, mediaDir);
       const current = await api.currentTree();
       setStage({ name: "done", report });
       onImported(tree ? current : null, report);
@@ -77,6 +86,16 @@ export function GedcomImporter({ mode, className, label, peopleCount, onImported
         {stage.name === "confirm" && (
           <>
             <p><strong>{stage.preview.file_name}</strong> contains {stage.preview.people} people and {stage.preview.families} families{stage.preview.photos ? `, with ${stage.preview.photos} photo references` : ""}.</p>
+            {stage.preview.photos > 0 && (
+              <div className="media-pick">
+                <p><strong>Where are the photos?</strong> The file points at {stage.preview.photos} pictures. If that folder (or a copy of it) is on this computer or a connected drive, choose it and the photos are matched by name and stored inside the tree.</p>
+                <div className="media-pick-row">
+                  <button className="btn" onClick={chooseMediaDir}>📁 Choose photo folder…</button>
+                  <span className="muted path">{mediaDir ?? "No folder chosen: photos will be skipped and you can add them later."}</span>
+                  {mediaDir && <button className="btn link" onClick={() => setMediaDir(null)}>Clear</button>}
+                </div>
+              </div>
+            )}
             {mode === "into" ? (
               <p>Everyone in it will be <strong>added</strong> to this tree, which already has {peopleCount ?? 0} people. If some of them are already here, they will appear twice. A backup is taken first.</p>
             ) : (

@@ -428,12 +428,12 @@ pub fn preview_gedcom(path: String) -> AppResult<crate::gedcom::GedcomPreview> {
 
 /// Backs up the open tree, then imports everything from the file into it.
 #[tauri::command]
-pub async fn import_gedcom(app: AppHandle, path: String) -> AppResult<crate::gedcom::ImportReport> {
+pub async fn import_gedcom(app: AppHandle, path: String, media_dir: Option<String>) -> AppResult<crate::gedcom::ImportReport> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         with_db(&state, |db| {
             backup::backup_open(db)?;
-            crate::gedcom::import_file(db, Path::new(&path))
+            crate::gedcom::import_file(db, Path::new(&path), media_dir.as_deref().map(Path::new))
         })
     })
     .await
