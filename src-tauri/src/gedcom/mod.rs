@@ -162,19 +162,43 @@ pub fn find_missing_photos(db: &Database, dir: &Path, control: &ImportControl) -
         detail: if matched == 0 { format!("None of the {total} missing photos are in that folder.") } else { format!("Found {matched} of {total} missing photos.") },
         matched: Some(matched), spotted: matched, recent: vec![],
     });
-    let tx = db.conn.unchecked_transaction()?;
-    for (i, (m, path)) in resolved.into_iter().enumerate() {
+    let jobs: Vec<(usize, PathBuf)> = resolved.iter().enumerate().filter_map(|(i, (_, hit))| hit.as_ref().map(|(p, _)| (i, p.clone()))).collect();
+    let mut results: Vec<Option<Result<(String, crate::media::ProcessedImage), String>>> = (0..total).map(|_| None).collect();
+    let mut processed = 0usize;
+    let mut cancelled = false;
+    let stop = AtomicBool::new(false);
+    prepare_photos_parallel(jobs, &stop, |idx, result| {
         if control.cancelled() {
-            return Err(cancelled_error());
+            cancelled = true;
+            return false;
         }
-        if i % 5 == 0 {
-            control.report_with("photos", i, total, format!("Adding photos: {i} of {total}"), 0, &recent);
+        processed += 1;
+        if result.is_ok() {
+            let (m, hit) = &resolved[idx];
+            let file = hit.as_ref().and_then(|(p, _)| p.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            push_recent(&mut recent, format!("{} — {}", m.person_name, file));
         }
-        let Some((path, note)) = path else {
+        results[idx] = Some(result);
+        if processed % 5 == 0 {
+            control.report_with("photos", processed, total, format!("Adding photos: {processed} of {total}"), 0, &recent);
+        }
+        true
+    });
+    if cancelled {
+        return Err(cancelled_error());
+    }
+    let tx = db.conn.unchecked_transaction()?;
+    for (i, (m, hit)) in resolved.into_iter().enumerate() {
+        let Some((path, note)) = hit else {
             report.not_found.push(PhotoOutcome { person: m.person_name, file: m.file, reason: "not found".into() });
             continue;
         };
-        match store_photo(&tx, &path).and_then(|(mid, existed)| {
+        let Some(result) = results[i].take() else {
+            report.not_found.push(PhotoOutcome { person: m.person_name, file: m.file, reason: "not attempted".into() });
+            continue;
+        };
+        match result.map_err(AppError::Other).and_then(|(hash, img)| {
+            let (mid, existed) = store_prepared(&tx, &hash, &img)?;
             media::link(&tx, mid, "person", m.person_id)?;
             let has_profile: bool = tx.query_row("SELECT profile_media_id IS NOT NULL FROM person WHERE id=?1", [m.person_id], |r| r.get(0))?;
             if m.is_primary || !has_profile {
@@ -183,14 +207,11 @@ pub fn find_missing_photos(db: &Database, dir: &Path, control: &ImportControl) -
             missing_photos::resolve(&tx, m.id)?;
             Ok(existed)
         }) {
-            Ok(existed) => {
-                push_recent(&mut recent, format!("{} — {}", m.person_name, path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
-                report.found.push(PhotoOutcome {
-                    person: m.person_name,
-                    file: path.display().to_string(),
-                    reason: join_notes(&note, if existed { "same picture as one already stored, linked instead of copied" } else { "" }),
-                })
-            }
+            Ok(existed) => report.found.push(PhotoOutcome {
+                person: m.person_name,
+                file: path.display().to_string(),
+                reason: join_notes(&note, if existed { "same picture as one already stored, linked instead of copied" } else { "" }),
+            }),
             Err(e) => report.not_found.push(PhotoOutcome { person: m.person_name, file: m.file, reason: format!("could not be read: {e}") }),
         }
     }
@@ -241,47 +262,174 @@ fn index_folder(dir: &Path, control: &ImportControl, wanted: &HashSet<String>) -
         }
     };
     let mut folders = 0usize;
-    let mut stack = vec![dir.to_path_buf()];
     control.report("indexing", 0, 0, format!("Looking through {}", dir.display()));
-    while let Some(d) = stack.pop() {
+
+    let stop = AtomicBool::new(false);
+    let mut outcome: AppResult<()> = Ok(());
+    walk_parallel(dir, WALK_WORKERS, &stop, |folder, entries| {
         if control.cancelled() {
-            return Err(cancelled_error());
+            outcome = Err(cancelled_error());
+            return false;
         }
         if control.skip_photos.load(Ordering::Relaxed) {
-            return Ok(HashMap::new());
+            index.clear();
+            return false;
         }
         folders += 1;
+        for (path, name) in entries {
+            let key = name.to_lowercase();
+            if wanted.contains(&key) && spotted.insert(key.clone()) {
+                let shown = path.strip_prefix(dir).map(|r| r.display().to_string()).unwrap_or_else(|_| name.clone());
+                push_recent(&mut recent, shown);
+                since_report += 1;
+            }
+            index.entry(key).or_default().push(path);
+            files += 1;
+            if files >= MAX_FILES {
+                return false;
+            }
+        }
         if folders % 5 == 0 || since_report >= 10 {
             since_report = 0;
-            let shown = d.strip_prefix(dir).map(|r| r.to_path_buf()).unwrap_or_else(|_| d.clone());
+            let shown = folder.strip_prefix(dir).map(|r| r.to_path_buf()).unwrap_or_else(|_| folder.to_path_buf());
             control.report_with("indexing", files, folders, progress_line(files, folders, spotted.len(), format!(" — in {}", shown.display())), spotted.len(), &recent);
         }
-        let Ok(entries) = std::fs::read_dir(&d) else { continue };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with('.') || name == "#recycle" || name == "@eaDir" {
-                continue;
-            }
-            if path.is_dir() {
-                stack.push(path);
-            } else {
-                let key = name.to_lowercase();
-                if wanted.contains(&key) && spotted.insert(key.clone()) {
-                    let shown = path.strip_prefix(dir).map(|r| r.display().to_string()).unwrap_or_else(|_| name.clone());
-                    push_recent(&mut recent, shown);
-                    since_report += 1;
-                }
-                index.entry(key).or_default().push(path);
-                files += 1;
-                if files >= MAX_FILES {
-                    return Ok(index);
-                }
-            }
-        }
-    }
+        true
+    });
+    outcome?;
     control.report_with("indexing", files, folders, progress_line(files, folders, spotted.len(), String::new()), spotted.len(), &recent);
     Ok(index)
+}
+
+/// Folder listings in flight at once. Network shares answer each listing with a round
+/// trip, so overlapping them is where the speed comes from; local disks do not mind.
+const WALK_WORKERS: usize = 16;
+/// Photos read and resized at once. Reading is network-bound, resizing is CPU-bound.
+fn photo_workers() -> usize {
+    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(2, 6)
+}
+
+/// Walk `dir` with several threads listing folders concurrently. For every folder,
+/// `on_folder(folder, files)` runs on the calling thread with that folder's files
+/// (name included); return false to stop early. Hidden entries, Synology `@eaDir`
+/// and `#recycle` folders are skipped.
+fn walk_parallel(dir: &Path, workers: usize, stop: &AtomicBool, mut on_folder: impl FnMut(&Path, Vec<(PathBuf, String)>) -> bool) {
+    use std::sync::{mpsc, Condvar, Mutex};
+    struct Queue { dirs: VecDeque<PathBuf>, pending: usize }
+    let queue = Mutex::new(Queue { dirs: VecDeque::from([dir.to_path_buf()]), pending: 1 });
+    let ready = Condvar::new();
+    let (tx, rx) = mpsc::sync_channel::<(PathBuf, Vec<(PathBuf, String)>)>(workers * 4);
+
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            let tx = tx.clone();
+            let (queue, ready) = (&queue, &ready);
+            scope.spawn(move || loop {
+                let next = {
+                    let mut q = queue.lock().unwrap();
+                    loop {
+                        if stop.load(Ordering::Relaxed) || (q.dirs.is_empty() && q.pending == 0) {
+                            return;
+                        }
+                        if let Some(d) = q.dirs.pop_front() {
+                            break d;
+                        }
+                        q = ready.wait(q).unwrap();
+                    }
+                };
+                let mut files = Vec::new();
+                let mut subdirs = Vec::new();
+                if let Ok(entries) = std::fs::read_dir(&next) {
+                    for entry in entries.flatten() {
+                        let name = entry.file_name().to_string_lossy().to_string();
+                        if name.starts_with('.') || name == "#recycle" || name == "@eaDir" {
+                            continue;
+                        }
+                        let path = entry.path();
+                        let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or_else(|_| path.is_dir());
+                        if is_dir { subdirs.push(path) } else { files.push((path, name)) }
+                    }
+                }
+                {
+                    let mut q = queue.lock().unwrap();
+                    q.pending += subdirs.len();
+                    q.dirs.extend(subdirs);
+                    q.pending -= 1;
+                    ready.notify_all();
+                }
+                if tx.send((next, files)).is_err() {
+                    return;
+                }
+            });
+        }
+        drop(tx);
+        for (folder, files) in rx.iter() {
+            if !on_folder(&folder, files) {
+                stop.store(true, Ordering::Relaxed);
+                ready.notify_all();
+                // Drain so the workers can finish their current send and exit.
+                for _ in rx.try_iter() {}
+                break;
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        ready.notify_all();
+    });
+}
+
+/// Read, fingerprint and resize photos on several threads; `on_done(idx, result)` runs
+/// on the calling thread as each finishes (not in order) and returns false to stop.
+fn prepare_photos_parallel(
+    jobs: Vec<(usize, PathBuf)>,
+    stop: &AtomicBool,
+    mut on_done: impl FnMut(usize, Result<(String, crate::media::ProcessedImage), String>) -> bool,
+) {
+    use std::sync::{mpsc, Mutex};
+    let workers = photo_workers().min(jobs.len().max(1));
+    let jobs = Mutex::new(jobs.into_iter());
+    let (tx, rx) = mpsc::sync_channel(workers * 2);
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            let tx = tx.clone();
+            let jobs = &jobs;
+            scope.spawn(move || loop {
+                if stop.load(Ordering::Relaxed) {
+                    return;
+                }
+                let Some((idx, path)) = jobs.lock().unwrap().next() else { return };
+                let result = crate::media::read_source(&path)
+                    .and_then(|bytes| {
+                        let hash = crate::media::fingerprint(&bytes);
+                        crate::media::process_bytes(&bytes).map(|img| (hash, img))
+                    })
+                    .map_err(|e| match e {
+                        AppError::Invalid(msg) => format!("{}: {msg}", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()),
+                        other => other.to_string(),
+                    });
+                if tx.send((idx, result)).is_err() {
+                    return;
+                }
+            });
+        }
+        drop(tx);
+        for (idx, result) in rx.iter() {
+            if !on_done(idx, result) {
+                stop.store(true, Ordering::Relaxed);
+                for _ in rx.try_iter() {}
+                break;
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+    });
+}
+
+/// Store a prepared photo once per distinct picture: returns the media id and whether
+/// it was already in the tree (then it is just linked to another person).
+fn store_prepared(conn: &Connection, hash: &str, img: &crate::media::ProcessedImage) -> AppResult<(i64, bool)> {
+    if let Some(id) = media::find_by_hash(conn, hash)? {
+        return Ok((id, true));
+    }
+    Ok((media::insert_with_hash(conn, img, Some(hash))?, false))
 }
 
 /// Lower-cased path components of a GEDCOM file reference, Windows or POSIX style.
@@ -324,21 +472,6 @@ fn pick_candidate(original: &str, candidates: &[PathBuf]) -> (PathBuf, String) {
 fn lookup(index: &FileIndex, file: &str) -> Option<(PathBuf, String)> {
     let name = Path::new(&file.replace('\\', "/")).file_name()?.to_string_lossy().to_lowercase();
     index.get(&name).map(|c| pick_candidate(file, c))
-}
-
-/// Store a photo once per distinct picture: returns the media id and whether it was
-/// already in the tree (then it is just linked to another person).
-fn store_photo(conn: &Connection, path: &Path) -> AppResult<(i64, bool)> {
-    let bytes = crate::media::read_source(path)?;
-    let hash = crate::media::fingerprint(&bytes);
-    if let Some(id) = media::find_by_hash(conn, &hash)? {
-        return Ok((id, true));
-    }
-    let img = crate::media::process_bytes(&bytes).map_err(|e| match e {
-        AppError::Invalid(msg) => AppError::Invalid(format!("{}: {msg}", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())),
-        other => other,
-    })?;
-    Ok((media::insert_with_hash(conn, &img, Some(&hash))?, false))
 }
 
 fn join_notes(a: &str, b: &str) -> String {
@@ -602,32 +735,67 @@ impl<'a> Importer<'a> {
             detail: if matched == 0 { format!("None of the {total} photos were found.") } else { format!("Found {matched} of {total} photos.") },
             matched: Some(matched), spotted: matched, recent: vec![],
         });
-        let mut skipped_from: Option<usize> = None;
+        // Photos we cannot find are settled now; the rest go through the parallel pipeline.
+        let mut jobs: Vec<(usize, PathBuf)> = Vec::new();
+        let mut items: Vec<(PendingPhoto, Option<(PathBuf, String)>)> = Vec::with_capacity(total);
+        for (i, (p, hit)) in resolved.into_iter().enumerate() {
+            if let Some((path, _)) = &hit {
+                jobs.push((i, path.clone()));
+            }
+            items.push((p, hit));
+        }
+        let mut done_flags = vec![false; total];
         let mut recent: VecDeque<String> = VecDeque::new();
-        for (i, (p, path)) in resolved.into_iter().enumerate() {
-            if self.control.cancelled() {
-                return Err(cancelled_error());
+        let mut processed = 0usize;
+        let mut cancelled = false;
+        let mut skipped = false;
+        let mut results: Vec<Option<Result<(String, crate::media::ProcessedImage), String>>> = (0..total).map(|_| None).collect();
+        let stop = AtomicBool::new(false);
+        let control = self.control;
+        prepare_photos_parallel(jobs, &stop, |idx, result| {
+            if control.cancelled() {
+                cancelled = true;
+                return false;
             }
-            if skipped_from.is_none() && self.control.skip_photos.load(Ordering::Relaxed) {
-                skipped_from = Some(i);
-                self.warn(format!("Stopped adding photos at your request; {} were left out.", total - i));
+            if control.skip_photos.load(Ordering::Relaxed) {
+                skipped = true;
+                return false;
             }
-            if skipped_from.is_some() {
-                self.report.photos_missing += 1;
-                missing_photos::add(self.conn, p.person_id, &p.file, p.primary, "skipped")?;
-                self.report.photos_not_found.push(PhotoOutcome { person: p.person_name, file: p.file, reason: "skipped at your request".into() });
-                continue;
+            processed += 1;
+            if let Ok((_, _)) = &result {
+                let (p, hit) = &items[idx];
+                let file = hit.as_ref().and_then(|(path, _)| path.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                push_recent(&mut recent, format!("{} — {}", p.person_name, file));
             }
-            if i % 5 == 0 {
-                self.control.report_with("photos", i, total, format!("Adding photos: {i} of {total}"), 0, &recent);
+            results[idx] = Some(result);
+            done_flags[idx] = true;
+            if processed % 5 == 0 {
+                control.report_with("photos", processed, total, format!("Adding photos: {processed} of {total}"), 0, &recent);
             }
-            let Some((path, note)) = path else {
+            true
+        });
+        if cancelled {
+            return Err(cancelled_error());
+        }
+        if skipped {
+            let left = items.iter().enumerate().filter(|(i, (_, hit))| hit.is_some() && !done_flags[*i]).count();
+            self.warn(format!("Stopped adding photos at your request; {left} were left out."));
+        }
+        for (i, (p, hit)) in items.into_iter().enumerate() {
+            let Some((path, note)) = hit else {
                 self.report.photos_missing += 1;
                 missing_photos::add(self.conn, p.person_id, &p.file, p.primary, "not found")?;
                 self.report.photos_not_found.push(PhotoOutcome { person: p.person_name, file: p.file, reason: "not found".into() });
                 continue;
             };
-            match store_photo(self.conn, &path).and_then(|(mid, existed)| {
+            let Some(result) = results[i].take() else {
+                self.report.photos_missing += 1;
+                missing_photos::add(self.conn, p.person_id, &p.file, p.primary, "skipped")?;
+                self.report.photos_not_found.push(PhotoOutcome { person: p.person_name, file: p.file, reason: "skipped at your request".into() });
+                continue;
+            };
+            match result.map_err(AppError::Other).and_then(|(hash, img)| {
+                let (mid, existed) = store_prepared(self.conn, &hash, &img)?;
                 media::link(self.conn, mid, "person", p.person_id)?;
                 if p.primary {
                     media::set_profile(self.conn, p.person_id, Some(mid))?;
@@ -639,7 +807,6 @@ impl<'a> Importer<'a> {
                     if existed {
                         self.report.photos_deduplicated += 1;
                     }
-                    push_recent(&mut recent, format!("{} — {}", p.person_name, path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
                     let reason = join_notes(&note, if existed { "same picture as one already stored, linked instead of copied" } else { "" });
                     self.report.photos_found.push(PhotoOutcome { person: p.person_name, file: path.to_string_lossy().to_string(), reason });
                 }
@@ -921,6 +1088,44 @@ mod tests {
         // Second try with the same folder finds nothing new and leaves one open.
         let again = find_missing_photos(&db, &dir, &silent()).unwrap();
         assert_eq!((again.found.len(), again.remaining), (0, 1));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn parallel_walk_finds_every_file_once_and_skips_recycle() {
+        let dir = std::env::temp_dir().join(format!("ftree-walk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut expected = 0;
+        for a in 0..6 {
+            for b in 0..5 {
+                let d = dir.join(format!("a{a}")).join(format!("b{b}"));
+                std::fs::create_dir_all(&d).unwrap();
+                for f in 0..4 {
+                    std::fs::write(d.join(format!("f{f}.jpg")), b"x").unwrap();
+                    expected += 1;
+                }
+            }
+        }
+        std::fs::create_dir_all(dir.join("#recycle")).unwrap();
+        std::fs::write(dir.join("#recycle").join("gone.jpg"), b"x").unwrap();
+        std::fs::write(dir.join(".DS_Store"), b"x").unwrap();
+        let mut seen = std::collections::HashSet::new();
+        let mut folders = 0;
+        let stop = AtomicBool::new(false);
+        walk_parallel(&dir, 8, &stop, |_, files| {
+            folders += 1;
+            for (p, _) in files {
+                assert!(seen.insert(p), "file reported twice");
+            }
+            true
+        });
+        assert_eq!(seen.len(), expected);
+        assert_eq!(folders, 1 + 6 + 30, "root + a* + a*/b*");
+        // Early stop is honoured.
+        let mut calls = 0;
+        let stop = AtomicBool::new(false);
+        walk_parallel(&dir, 8, &stop, |_, _| { calls += 1; calls < 3 });
+        assert_eq!(calls, 3);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
