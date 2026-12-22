@@ -92,7 +92,9 @@ export interface PersonDetail {
   parent_families: Family[];
   families: Family[];
   research: PersonResearch;
+  missing_photos: MissingPhoto[];
 }
+export interface MissingPhoto { id: number; person_id: number; person_name: string; file: string; is_primary: boolean }
 
 // ---------- research ("to find out") ----------
 
@@ -308,6 +310,8 @@ export const gedcom = {
   missingCount: () => invoke<number>("missing_photo_count"),
   findMissing: (mediaDir: string) => invoke<PhotoSearchReport>("find_missing_photos", { mediaDir }),
   giveUpMissing: () => invoke<void>("give_up_missing_photos"),
+  resolveMissing: (id: number, path: string) => invoke<PersonDetail>("resolve_missing_photo", { id, path }),
+  dismissMissing: (id: number) => invoke<PersonDetail>("dismiss_missing_photo", { id }),
   preview: (path: string) => invoke<GedcomPreview>("preview_gedcom", { path }),
   import: (path: string, mediaDir: string | null) => invoke<ImportReport>("import_gedcom", { path, mediaDir }),
 };

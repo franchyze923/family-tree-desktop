@@ -323,3 +323,13 @@ dialog.wide { width: min(70rem, 94vw); }
 .import-progress .recent ul { list-style: none; margin: 0.2rem 0 0; padding: 0; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .import-progress .recent li { padding: 0.1rem 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .import-progress .recent li.newest { color: var(--ink); font-weight: 600; }
+
+/* Photos from an import that were never found */
+.missing-photos { margin: -0.5rem 0 1.25rem; padding: 0.6rem 0.9rem; background: #f6ecd4; border: 1px dashed var(--bark); border-radius: var(--radius); }
+.missing-photos .missing-head { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; color: var(--bark); font-weight: 600; }
+.missing-photos ul { list-style: none; margin: 0.5rem 0 0; padding: 0; }
+.missing-photos li { display: flex; align-items: center; gap: 0.75rem; padding: 0.4rem 0; border-top: 1px solid rgba(122, 82, 48, 0.2); flex-wrap: wrap; }
+.missing-photos .file { display: flex; flex-direction: column; flex: 1 1 16rem; min-width: 0; }
+.missing-photos .file .path { font-size: 0.85rem; word-break: break-all; }
+.missing-photos .tag { margin-left: 0.5rem; font-size: 0.75rem; font-weight: 600; color: var(--accent-dark); background: var(--accent-soft); padding: 0.1rem 0.45rem; border-radius: 999px; }
+.missing-photos .row-actions { display: flex; gap: 0.4rem; align-items: center; }

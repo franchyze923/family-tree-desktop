@@ -2,13 +2,13 @@
 //! app at another folder later and try again, as many times as they like.
 
 use rusqlite::{params, Connection};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::AppResult;
 
 use super::now;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MissingPhoto {
     pub id: i64,
     pub person_id: i64,
@@ -44,6 +44,30 @@ pub fn list_open(conn: &Connection) -> AppResult<Vec<MissingPhoto>> {
         Ok(MissingPhoto { id: r.get(0)?, person_id: r.get(1)?, person_name: r.get(2)?, file: r.get(3)?, is_primary: r.get(4)? })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
+}
+
+pub fn list_for_person(conn: &Connection, person_id: i64) -> AppResult<Vec<MissingPhoto>> {
+    let mut stmt = conn.prepare(
+        "SELECT m.id, m.person_id, TRIM(p.given_names || ' ' || p.surname), m.file, m.is_primary
+         FROM missing_photo m JOIN person p ON p.id = m.person_id
+         WHERE m.resolved_at IS NULL AND m.person_id = ?1 ORDER BY m.id",
+    )?;
+    let rows = stmt.query_map([person_id], |r| {
+        Ok(MissingPhoto { id: r.get(0)?, person_id: r.get(1)?, person_name: r.get(2)?, file: r.get(3)?, is_primary: r.get(4)? })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+pub fn get(conn: &Connection, id: i64) -> AppResult<MissingPhoto> {
+    use rusqlite::OptionalExtension;
+    conn.query_row(
+        "SELECT m.id, m.person_id, TRIM(p.given_names || ' ' || p.surname), m.file, m.is_primary
+         FROM missing_photo m JOIN person p ON p.id = m.person_id WHERE m.id = ?1",
+        [id],
+        |r| Ok(MissingPhoto { id: r.get(0)?, person_id: r.get(1)?, person_name: r.get(2)?, file: r.get(3)?, is_primary: r.get(4)? }),
+    )
+    .optional()?
+    .ok_or_else(|| crate::error::AppError::NotFound("That missing-photo entry is gone.".into()))
 }
 
 pub fn resolve(conn: &Connection, id: i64) -> AppResult<()> {

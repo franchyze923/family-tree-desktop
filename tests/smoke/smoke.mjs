@@ -117,6 +117,17 @@ await clickText('dialog[open] .dialog-foot button', 'Done');
 await page.waitForFunction(() => document.querySelectorAll('.person-row').length === 7);
 console.log('people after import:', await page.$$eval('.person-row .name', els => els.length));
 console.log('missing button:', await page.$$eval('.list-tools .btn', els => els.map(e => e.textContent)));
+// Missing photos are listed on the person's page with the original path; pick one by hand
+await clickText('.person-row .person-open', 'Imported Spouse');
+await page.waitForSelector('.missing-photos');
+console.log('missing on person page:', await page.$$eval('.missing-photos li .file strong', els => els.map(e => e.textContent)));
+await page.$eval('.missing-photos', e => e.scrollIntoView({ block: 'center' }));
+await shot('6g-missing-on-person');
+await clickText('.missing-photos li .btn', 'Find this file');
+await page.waitForFunction(() => !document.querySelector('.missing-photos'));
+console.log('after hand-pick, missing block gone:', !(await page.$('.missing-photos')));
+await clickText('.toolbar .btn', 'People');
+await page.waitForSelector('.person-row');
 await clickText('.list-tools .btn', 'Last import report'); await page.waitForSelector('dialog[open] .report');
 console.log('reopened report title:', await page.$eval('dialog[open] h2, dialog[open] .dialog-head', e => e.textContent.slice(0, 40)));
 await clickText('dialog[open] .dialog-foot button', 'Done');

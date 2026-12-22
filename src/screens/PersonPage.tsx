@@ -7,7 +7,7 @@ import { Avatar, Dialog } from "../components/ui";
 import { PersonForm } from "../components/PersonForm";
 import { PersonPicker, sexDefaultFor } from "../components/PersonPicker";
 import { FactDialog } from "../components/FactDialog";
-import { AvatarButton, PhotoSection, pickProfilePhoto } from "../components/Photos";
+import { AvatarButton, MissingPhotoList, PhotoSection, pickProfilePhoto } from "../components/Photos";
 
 type Picker =
   | { kind: "parent"; role: "father" | "mother" }
@@ -278,6 +278,12 @@ export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onDeleted, 
         ownerId={id}
         profileMediaId={person.profile_media_id}
         onProfileChange={(mid) => { setDetail({ ...detail, person: { ...person, profile_media_id: mid } }); onChanged(); }}
+        onError={onError}
+        notify={notify}
+      />
+      <MissingPhotoList
+        items={detail.missing_photos}
+        onDetail={(d) => { setDetail(d); setPhotoKey((k) => k + 1); onChanged(); }}
         onError={onError}
         notify={notify}
       />

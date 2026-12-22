@@ -130,6 +130,8 @@ pub struct PersonDetail {
     /// Families in which this person is a partner.
     pub families: Vec<Family>,
     pub research: PersonResearch,
+    /// Photos an import referenced for this person that have not been found yet.
+    pub missing_photos: Vec<crate::db::missing_photos::MissingPhoto>,
 }
 
 // ---------- research ("to find out") ----------

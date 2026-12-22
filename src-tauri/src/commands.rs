@@ -129,6 +129,7 @@ fn detail(db: &Database, id: i64) -> AppResult<PersonDetail> {
         parent_families: families::for_child(&db.conn, id)?,
         families: families::for_partner(&db.conn, id)?,
         research: research::for_person(&db.conn, id)?,
+        missing_photos: crate::db::missing_photos::list_for_person(&db.conn, id)?,
     })
 }
 
@@ -487,6 +488,42 @@ pub async fn find_missing_photos(app: AppHandle, media_dir: String) -> AppResult
     })
     .await
     .map_err(|e| AppError::Other(e.to_string()))?
+}
+
+/// The user picked the file for one missing photo by hand.
+#[tauri::command]
+pub async fn resolve_missing_photo(app: AppHandle, id: i64, path: String) -> AppResult<PersonDetail> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        with_db(&state, |db| {
+            let m = crate::db::missing_photos::get(&db.conn, id)?;
+            let bytes = crate::media::read_source(Path::new(&path))?;
+            let hash = crate::media::fingerprint(&bytes);
+            let mid = match media::find_by_hash(&db.conn, &hash)? {
+                Some(existing) => existing,
+                None => media::insert_with_hash(&db.conn, &crate::media::process_bytes(&bytes)?, Some(&hash))?,
+            };
+            media::link(&db.conn, mid, "person", m.person_id)?;
+            let has_profile: bool = db.conn.query_row("SELECT profile_media_id IS NOT NULL FROM person WHERE id=?1", [m.person_id], |r| r.get(0))?;
+            if m.is_primary || !has_profile {
+                media::set_profile(&db.conn, m.person_id, Some(mid))?;
+            }
+            crate::db::missing_photos::resolve(&db.conn, id)?;
+            detail(db, m.person_id)
+        })
+    })
+    .await
+    .map_err(|e| AppError::Other(e.to_string()))?
+}
+
+/// Give up on one missing photo.
+#[tauri::command]
+pub fn dismiss_missing_photo(state: State<'_, AppState>, id: i64) -> AppResult<PersonDetail> {
+    with_db(&state, |db| {
+        let m = crate::db::missing_photos::get(&db.conn, id)?;
+        crate::db::missing_photos::dismiss(&db.conn, id)?;
+        detail(db, m.person_id)
+    })
 }
 
 /// Stop looking for the photos that are still missing (they come off the count).

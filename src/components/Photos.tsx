@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { MediaInfo, MediaOwner, photos } from "../lib/api";
+import { MediaInfo, MediaOwner, MissingPhoto, PersonDetail, gedcom, photos } from "../lib/api";
+import { MissingPhotoFinder } from "./GedcomImporter";
 import { usePhotoUrl } from "../lib/photos";
 import { Avatar, Dialog } from "./ui";
 import { DateHint } from "./PersonForm";
@@ -220,4 +221,62 @@ function PhotoViewer({ media, index, count, isProfile, canBeProfile, onPrev, onN
       </div>
     </Dialog>
   );
+}
+
+
+/**
+ * Photos an import referenced for this person that were never found. Shows the original
+ * file name and path, lets the user pick the file by hand, search a folder, or give up.
+ */
+export function MissingPhotoList({ items, onDetail, onError, notify }: {
+  items: MissingPhoto[];
+  onDetail: (d: PersonDetail) => void;
+  onError: (e: unknown) => void;
+  notify: (text: string) => void;
+}) {
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [finderOpen, setFinderOpen] = useState(false);
+  if (items.length === 0) return null;
+
+  const pickFile = async (m: MissingPhoto) => {
+    try {
+      const picked = await open({ title: `Find “${baseName(m.file)}”`, multiple: false, directory: false, filters: PHOTO_FILTER });
+      if (!picked) return;
+      const path = Array.isArray(picked) ? picked[0] : picked;
+      setBusyId(m.id);
+      onDetail(await gedcom.resolveMissing(m.id, path));
+      notify("Photo added.");
+    } catch (e) { onError(e); } finally { setBusyId(null); }
+  };
+  const giveUp = async (m: MissingPhoto) => {
+    try { onDetail(await gedcom.dismissMissing(m.id)); } catch (e) { onError(e); }
+  };
+
+  return (
+    <div className="missing-photos">
+      <div className="missing-head">
+        <span>{items.length === 1 ? "1 photo from the old program has not been found yet." : `${items.length} photos from the old program have not been found yet.`}</span>
+        <button className="btn link" onClick={() => setFinderOpen(true)}>Look in a folder…</button>
+      </div>
+      <ul>
+        {items.map((m) => (
+          <li key={m.id}>
+            <span className="file">
+              <strong>{baseName(m.file)}</strong>{m.is_primary && <span className="tag">main photo</span>}
+              <span className="path muted">{m.file}</span>
+            </span>
+            <span className="row-actions">
+              <button className="btn" disabled={busyId === m.id} onClick={() => pickFile(m)}>{busyId === m.id ? "Adding…" : "Find this file…"}</button>
+              <button className="btn link" onClick={() => giveUp(m)}>Give up</button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <MissingPhotoFinder open={finderOpen} onClose={() => setFinderOpen(false)} onError={onError} />
+    </div>
+  );
+}
+
+function baseName(file: string): string {
+  return file.split(/[\\/]/).pop() || file;
 }

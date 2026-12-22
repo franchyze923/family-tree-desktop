@@ -62,6 +62,8 @@ pub fn run() {
             commands::missing_photo_count,
             commands::find_missing_photos,
             commands::give_up_missing_photos,
+            commands::resolve_missing_photo,
+            commands::dismiss_missing_photo,
             commands::research_report,
             commands::research_items,
             commands::set_research_items,
