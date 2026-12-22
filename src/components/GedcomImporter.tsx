@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
-import { api, gedcom, GedcomPreview, ImportProgress, ImportReport, TreeInfo } from "../lib/api";
+import { api, gedcom, GedcomPreview, ImportProgress, ImportReport, PhotoOutcome, TreeInfo } from "../lib/api";
 import { Dialog } from "./ui";
 
 const GED_FILTER = [{ name: "GEDCOM family file", extensions: ["ged", "GED", "gedcom"] }];
@@ -42,6 +42,15 @@ export function GedcomImporter({ mode, className, label, peopleCount, onImported
     });
     return () => { active = false; un.then((f) => f()); };
   }, [stage.name]);
+
+  const saveReport = async (report: ImportReport) => {
+    try {
+      const dir = await api.defaultTreeDir();
+      const dest = await save({ title: "Save the import report", defaultPath: `${dir}/Import report.txt`, filters: [{ name: "Text", extensions: ["txt"] }] });
+      if (!dest) return;
+      await gedcom.saveText(dest, reportText(report));
+    } catch (e) { onError(e); }
+  };
 
   const stop = async (action: "cancel" | "skip_photos") => {
     setStopping(action);
@@ -146,7 +155,14 @@ export function GedcomImporter({ mode, className, label, peopleCount, onImported
         open={stage.name === "done"}
         title="Import finished"
         onClose={() => setStage({ name: "idle" })}
-        footer={<button className="btn primary" onClick={() => setStage({ name: "idle" })}>Done</button>}
+        footer={
+          <>
+            {stage.name === "done" && (stage.report.photos_found.length > 0 || stage.report.photos_not_found.length > 0) && (
+              <button className="btn left" onClick={() => saveReport(stage.report)}>Save this report…</button>
+            )}
+            <button className="btn primary" onClick={() => setStage({ name: "idle" })}>Done</button>
+          </>
+        }
       >
         {stage.name === "done" && <ReportBody report={stage.report} />}
       </Dialog>
@@ -188,6 +204,49 @@ function ProgressBody({ progress, matched, mediaDir }: { progress: ImportProgres
   );
 }
 
+function reportText(r: ImportReport): string {
+  const lines: string[] = [
+    `Import report — ${new Date().toLocaleString()}`,
+    "",
+    `People: ${r.people}`, `Families: ${r.families}`, `Facts and dates: ${r.events}`, `Notes: ${r.notes}`,
+    `Photos added: ${r.photos_added}`, `Photos not added: ${r.photos_missing}`,
+    "",
+  ];
+  if (r.photos_not_found.length) {
+    lines.push(`PHOTOS NOT ADDED (${r.photos_not_found.length})`, "");
+    for (const p of r.photos_not_found) lines.push(`${p.person}\t${p.file}\t${p.reason}`);
+    lines.push("");
+  }
+  if (r.photos_found.length) {
+    lines.push(`PHOTOS ADDED (${r.photos_found.length})`, "");
+    for (const p of r.photos_found) lines.push(`${p.person}\t${p.file}`);
+    lines.push("");
+  }
+  if (r.warnings.length) {
+    lines.push("OTHER NOTES", "", ...r.warnings);
+  }
+  return lines.join("\n");
+}
+
+function PhotoList({ title, items, showReason }: { title: string; items: PhotoOutcome[]; showReason?: boolean }) {
+  if (items.length === 0) return null;
+  const byPerson = new Map<string, PhotoOutcome[]>();
+  for (const p of items) byPerson.set(p.person, [...(byPerson.get(p.person) ?? []), p]);
+  return (
+    <details className="warnings photo-list">
+      <summary>{title}</summary>
+      <ul>
+        {[...byPerson.entries()].map(([person, list]) => (
+          <li key={person}>
+            <strong>{person}</strong>
+            <ul>{list.map((p, i) => <li key={i}>{p.file.split(/[\\/]/).pop()}{showReason && p.reason !== "not found" ? ` (${p.reason})` : ""}</li>)}</ul>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 function ReportBody({ report }: { report: ImportReport }) {
   return (
     <div className="report">
@@ -201,6 +260,9 @@ function ReportBody({ report }: { report: ImportReport }) {
           {report.sources_skipped > 0 && <tr><th>Sources</th><td>{report.sources_skipped} skipped (not supported yet)</td></tr>}
         </tbody>
       </table>
+      <PhotoList title={`${report.photos_not_found.length} photo${report.photos_not_found.length === 1 ? "" : "s"} not added — who they belong to`} items={report.photos_not_found} showReason />
+      <PhotoList title={`${report.photos_found.length} photo${report.photos_found.length === 1 ? "" : "s"} added`} items={report.photos_found} />
+      {report.photos_not_found.length > 0 && <p className="muted">People whose photos were not found are also on the “To find out” list under Photo.</p>}
       {report.warnings.length > 0 && (
         <details className="warnings">
           <summary>{report.warnings.length} thing{report.warnings.length === 1 ? "" : "s"} to know about</summary>

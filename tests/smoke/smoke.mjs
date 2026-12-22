@@ -8,7 +8,7 @@ const errors = [];
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push('PAGEERROR ' + e.message));
 await page.evaluateOnNewDocument(fs.readFileSync(new URL('./mock-tauri.js', import.meta.url), 'utf8'));
-await page.goto('http://localhost:1420/', { waitUntil: 'networkidle0' });
+await page.goto(`http://localhost:${process.env.SMOKE_PORT ?? '1430'}/`, { waitUntil: 'networkidle0' });
 const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
 const clickText = async (sel, text) => {
   const handle = await page.evaluateHandle((sel, text) => [...document.querySelectorAll(sel)].find(e => e.textContent.trim().includes(text)), sel, text);
@@ -97,7 +97,9 @@ await page.waitForFunction(() => document.querySelector('.import-progress .warn'
 console.log('import progress:', await page.$eval('.import-progress', e => e.querySelector('.phase').textContent + ' | ' + e.querySelector('.detail').textContent));
 await shot('6a-import-progress');
 await page.waitForFunction(() => document.querySelector('dialog[open] .report'));
+await page.click('dialog[open] .photo-list summary');
 await shot('6b-import-report');
+console.log('report photo lists:', await page.$$eval('dialog[open] .photo-list summary', els => els.map(e => e.textContent)));
 await clickText('dialog[open] .dialog-foot button', 'Done');
 await page.waitForFunction(() => document.querySelectorAll('.person-row').length === 7);
 console.log('people after import:', await page.$$eval('.person-row .name', els => els.length));

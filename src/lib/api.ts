@@ -275,7 +275,10 @@ export const photos = {
 // ---------- GEDCOM ----------
 
 export interface GedcomPreview { people: number; families: number; photos: number; file_name: string }
+export interface PhotoOutcome { person: string; file: string; reason: string }
 export interface ImportReport {
+  photos_found: PhotoOutcome[];
+  photos_not_found: PhotoOutcome[];
   people: number;
   families: number;
   events: number;
@@ -288,6 +291,7 @@ export interface ImportReport {
 export interface ImportProgress { phase: "indexing" | "people" | "families" | "matching" | "photos" | "finishing"; done: number; total: number; detail: string; matched: number | null }
 export const gedcom = {
   control: (action: "cancel" | "skip_photos") => invoke<void>("control_import", { action }),
+  saveText: (dest: string, text: string) => invoke<void>("save_text_file", { dest, text }),
   preview: (path: string) => invoke<GedcomPreview>("preview_gedcom", { path }),
   import: (path: string, mediaDir: string | null) => invoke<ImportReport>("import_gedcom", { path, mediaDir }),
 };

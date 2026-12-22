@@ -16,8 +16,18 @@ use crate::error::{AppError, AppResult};
 use crate::models::{EventInput, PersonInput};
 use parser::Node;
 
+#[derive(Debug, Clone, Serialize)]
+pub struct PhotoOutcome {
+    pub person: String,
+    pub file: String,
+    /// "" when found; otherwise why it was not added
+    pub reason: String,
+}
+
 #[derive(Debug, Default, Serialize)]
 pub struct ImportReport {
+    pub photos_found: Vec<PhotoOutcome>,
+    pub photos_not_found: Vec<PhotoOutcome>,
     pub people: usize,
     pub families: usize,
     pub events: usize,
@@ -154,6 +164,7 @@ fn index_folder(dir: &Path, control: &ImportControl) -> AppResult<HashMap<String
 
 struct PendingPhoto {
     person_id: i64,
+    person_name: String,
     file: String,
     primary: bool,
 }
@@ -288,6 +299,7 @@ impl<'a> Importer<'a> {
             is_living,
             notes,
         };
+        let display_name = format!("{} {}", input.given_names, input.surname).trim().to_string();
         let id = people::create(self.conn, &input)?;
         self.ids.insert(xref.clone(), id);
         self.report.people += 1;
@@ -322,7 +334,7 @@ impl<'a> Importer<'a> {
             if file.is_empty() {
                 continue;
             }
-            self.photos.push(PendingPhoto { person_id: id, file, primary: primary || first });
+            self.photos.push(PendingPhoto { person_id: id, person_name: display_name.clone(), file, primary: primary || first });
             first = false;
         }
         Ok(())
@@ -402,25 +414,26 @@ impl<'a> Importer<'a> {
             detail: if matched == 0 { format!("None of the {total} photos were found.") } else { format!("Found {matched} of {total} photos.") },
             matched: Some(matched),
         });
-        let mut missing_named = 0;
+        let mut skipped_from: Option<usize> = None;
         for (i, (p, path)) in resolved.into_iter().enumerate() {
             if self.control.cancelled() {
                 return Err(cancelled_error());
             }
-            if self.control.skip_photos.load(Ordering::Relaxed) {
-                self.report.photos_missing += total - i;
+            if skipped_from.is_none() && self.control.skip_photos.load(Ordering::Relaxed) {
+                skipped_from = Some(i);
                 self.warn(format!("Stopped adding photos at your request; {} were left out.", total - i));
-                break;
+            }
+            if let Some(_) = skipped_from {
+                self.report.photos_missing += 1;
+                self.report.photos_not_found.push(PhotoOutcome { person: p.person_name, file: p.file, reason: "skipped at your request".into() });
+                continue;
             }
             if i % 5 == 0 {
                 self.control.report("photos", i, total, format!("Adding photos: {i} of {total}"));
             }
             let Some(path) = path else {
                 self.report.photos_missing += 1;
-                if missing_named < 10 {
-                    self.warn(format!("Photo not found: {}", p.file));
-                    missing_named += 1;
-                }
+                self.report.photos_not_found.push(PhotoOutcome { person: p.person_name, file: p.file, reason: "not found".into() });
                 continue;
             };
             match crate::media::process_file(&path).and_then(|img| {
@@ -431,10 +444,13 @@ impl<'a> Importer<'a> {
                 }
                 Ok(())
             }) {
-                Ok(()) => self.report.photos_added += 1,
+                Ok(()) => {
+                    self.report.photos_added += 1;
+                    self.report.photos_found.push(PhotoOutcome { person: p.person_name, file: path.to_string_lossy().to_string(), reason: String::new() });
+                }
                 Err(e) => {
                     self.report.photos_missing += 1;
-                    self.warn(format!("Could not import photo {}: {e}", p.file));
+                    self.report.photos_not_found.push(PhotoOutcome { person: p.person_name, file: p.file, reason: format!("could not be read: {e}") });
                 }
             }
         }
@@ -636,6 +652,11 @@ mod tests {
         let report = import_text(&db, ged, Some(&dir), None, &silent()).unwrap();
         assert_eq!(report.photos_added, 1);
         assert_eq!(report.photos_missing, 1);
+        assert_eq!(report.photos_found.len(), 1);
+        assert_eq!(report.photos_found[0].person, "John Smith");
+        assert!(report.photos_found[0].file.ends_with("john.png"));
+        assert_eq!(report.photos_not_found[0].file, "missing.jpg");
+        assert_eq!(report.photos_not_found[0].reason, "not found");
         let john = people::list(&db.conn, "").unwrap().remove(0);
         assert!(john.profile_media_id.is_some());
         std::fs::remove_dir_all(&dir).unwrap();

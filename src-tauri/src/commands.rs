@@ -496,3 +496,14 @@ pub fn undismiss_gap(state: State<'_, AppState>, person_id: i64, key: String) ->
 pub fn update_research_notes(state: State<'_, AppState>, id: i64, notes: String) -> AppResult<()> {
     with_db(&state, |db| people::update_research_notes(&db.conn, id, &notes))
 }
+
+/// Write plain text (e.g. the import report) to a file the user chose.
+#[tauri::command]
+pub fn save_text_file(dest: String, text: String) -> AppResult<()> {
+    let mut path = PathBuf::from(dest);
+    if path.extension().is_none() {
+        path.set_extension("txt");
+    }
+    std::fs::write(path, text)?;
+    Ok(())
+}
