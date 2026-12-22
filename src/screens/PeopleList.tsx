@@ -3,6 +3,7 @@ import { api, emptyNewPerson, fullName, lifeSpan, NewPerson, PersonSummary } fro
 import { Dialog } from "../components/ui";
 import { PersonForm } from "../components/PersonForm";
 import { AvatarButton, pickProfilePhoto } from "../components/Photos";
+import { GedcomImporter } from "../components/GedcomImporter";
 
 export function PeopleList({ refreshKey, onOpenPerson, onChanged, onError }: {
   refreshKey: number;
@@ -46,6 +47,7 @@ export function PeopleList({ refreshKey, onOpenPerson, onChanged, onError }: {
       <div className="search">
         <input placeholder="Search by name…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search people" />
         <button className="btn primary" onClick={() => setAdding(true)}><span className="icon">＋</span> Add a person</button>
+        <GedcomImporter mode="into" label="Import…" peopleCount={people.length} onImported={() => { load(); onChanged(); }} onError={onError} />
       </div>
 
       {people.length === 0 ? (

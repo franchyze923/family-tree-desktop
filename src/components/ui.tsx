@@ -21,14 +21,20 @@ export function Dialog({ open, title, onClose, children, footer, wide }: {
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // el.close() fires a "close" event asynchronously; we must not treat that as the user closing.
+  const programmatic = useRef(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (open && !el.open) el.showModal();
-    if (!open && el.open) el.close();
+    if (!open && el.open) { programmatic.current = true; el.close(); }
   }, [open]);
+  const handleClose = () => {
+    if (programmatic.current) { programmatic.current = false; return; }
+    onClose();
+  };
   return (
-    <dialog ref={ref} className={wide ? "wide" : ""} onClose={onClose} onCancel={(e) => { e.preventDefault(); onClose(); }} aria-label={title}>
+    <dialog ref={ref} className={wide ? "wide" : ""} onClose={handleClose} onCancel={(e) => { e.preventDefault(); onClose(); }} aria-label={title}>
       {open && (
         <>
           <div className="dialog-head"><h2>{title}</h2></div>

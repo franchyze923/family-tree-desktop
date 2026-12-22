@@ -1,6 +1,7 @@
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { api, AppSettings, TreeInfo } from "../lib/api";
 import { TreeLogo } from "../components/TreeLogo";
+import { GedcomImporter } from "../components/GedcomImporter";
 
 const FILTER = [{ name: "Family Tree", extensions: ["ftree"] }];
 
@@ -44,6 +45,15 @@ export function Welcome({ settings, onOpened, onError }: {
         <div className="actions">
           <button className="btn primary big" onClick={createNew}><span className="icon">＋</span> Start a new family tree</button>
           <button className="btn big" onClick={openExisting}><span className="icon">📂</span> Open a family tree…</button>
+        </div>
+        <div className="actions">
+          <GedcomImporter
+            mode="new"
+            className="btn"
+            label="Import from another program (.ged file)…"
+            onImported={(tree) => { if (tree) onOpened(tree); }}
+            onError={onError}
+          />
         </div>
         {settings.recent_files.length > 0 && (
           <div className="recent">

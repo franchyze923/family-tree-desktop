@@ -251,3 +251,21 @@ export const photos = {
   setProfile: (personId: number, mediaId: number | null) => invoke<void>("set_profile_photo", { personId, mediaId }),
   export: (id: number, dest: string) => invoke<void>("export_media", { id, dest }),
 };
+
+// ---------- GEDCOM ----------
+
+export interface GedcomPreview { people: number; families: number; photos: number; file_name: string }
+export interface ImportReport {
+  people: number;
+  families: number;
+  events: number;
+  notes: number;
+  photos_added: number;
+  photos_missing: number;
+  sources_skipped: number;
+  warnings: string[];
+}
+export const gedcom = {
+  preview: (path: string) => invoke<GedcomPreview>("preview_gedcom", { path }),
+  import: (path: string) => invoke<ImportReport>("import_gedcom", { path }),
+};

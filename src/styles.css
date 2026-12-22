@@ -240,3 +240,9 @@ dialog.wide { width: min(70rem, 94vw); }
 .confirm-box p { margin: 0 0 0.6rem; }
 .confirm-box .row { display: flex; gap: 0.5rem; justify-content: flex-end; }
 .tree-box image { pointer-events: none; }
+
+/* Import report */
+.report .facts th { width: 9rem; }
+.warnings { margin-top: 1rem; }
+.warnings summary { cursor: pointer; color: var(--accent-dark); font-weight: 600; }
+.warnings ul { max-height: 14rem; overflow: auto; padding-left: 1.2rem; color: var(--muted); font-size: 0.9rem; }

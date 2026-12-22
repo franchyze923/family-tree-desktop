@@ -3,6 +3,7 @@ mod commands;
 mod dates;
 mod db;
 mod error;
+mod gedcom;
 mod media;
 mod models;
 mod settings;
@@ -53,6 +54,8 @@ pub fn run() {
             commands::restore_media,
             commands::set_profile_photo,
             commands::export_media,
+            commands::preview_gedcom,
+            commands::import_gedcom,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

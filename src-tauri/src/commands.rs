@@ -417,3 +417,24 @@ pub fn export_media(state: State<'_, AppState>, id: i64, dest: String) -> AppRes
         Ok(())
     })
 }
+
+// ---------- GEDCOM ----------
+
+#[tauri::command]
+pub fn preview_gedcom(path: String) -> AppResult<crate::gedcom::GedcomPreview> {
+    crate::gedcom::preview(Path::new(&path))
+}
+
+/// Backs up the open tree, then imports everything from the file into it.
+#[tauri::command]
+pub async fn import_gedcom(app: AppHandle, path: String) -> AppResult<crate::gedcom::ImportReport> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        with_db(&state, |db| {
+            backup::backup_open(db)?;
+            crate::gedcom::import_file(db, Path::new(&path))
+        })
+    })
+    .await
+    .map_err(|e| AppError::Other(e.to_string()))?
+}

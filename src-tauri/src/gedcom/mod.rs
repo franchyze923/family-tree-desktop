@@ -1,0 +1,520 @@
+//! Import GEDCOM 5.5 / 5.5.1 files (what Family Tree Maker, Ancestry and most
+//! programs export) into an open tree.
+
+pub mod encoding;
+pub mod parser;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use rusqlite::Connection;
+use serde::Serialize;
+
+use crate::db::{events, families, media, people, Database};
+use crate::error::{AppError, AppResult};
+use crate::models::{EventInput, PersonInput};
+use parser::Node;
+
+#[derive(Debug, Default, Serialize)]
+pub struct ImportReport {
+    pub people: usize,
+    pub families: usize,
+    pub events: usize,
+    pub notes: usize,
+    pub photos_added: usize,
+    pub photos_missing: usize,
+    pub sources_skipped: usize,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct GedcomPreview {
+    pub people: usize,
+    pub families: usize,
+    pub photos: usize,
+    pub file_name: String,
+}
+
+pub fn preview(path: &Path) -> AppResult<GedcomPreview> {
+    let text = encoding::decode(&std::fs::read(path)?);
+    let roots = parser::parse(&text);
+    let count = |tag: &str| roots.iter().filter(|r| r.tag == tag).count();
+    if count("INDI") == 0 && count("FAM") == 0 {
+        return Err(AppError::Invalid("That file does not look like a GEDCOM family file.".into()));
+    }
+    let photos = roots.iter().filter(|r| r.tag == "INDI").map(|r| r.children_tagged("OBJE").count()).sum::<usize>() + count("OBJE");
+    Ok(GedcomPreview {
+        people: count("INDI"),
+        families: count("FAM"),
+        photos,
+        file_name: path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+    })
+}
+
+pub fn import_file(db: &Database, path: &Path) -> AppResult<ImportReport> {
+    let text = encoding::decode(&std::fs::read(path)?);
+    import_text(db, &text, path.parent())
+}
+
+pub fn import_text(db: &Database, text: &str, base_dir: Option<&Path>) -> AppResult<ImportReport> {
+    let roots = parser::parse(text);
+    let tx = db.conn.unchecked_transaction()?;
+    let report = Importer::new(&tx, &roots, base_dir).run()?;
+    tx.commit()?;
+    Ok(report)
+}
+
+struct PendingPhoto {
+    person_id: i64,
+    file: String,
+    primary: bool,
+}
+
+struct Importer<'a> {
+    conn: &'a Connection,
+    roots: &'a [Node],
+    base_dir: Option<&'a Path>,
+    notes: HashMap<String, String>,
+    objects: HashMap<String, (String, bool)>, // xref -> (file, primary)
+    ids: HashMap<String, i64>,                // INDI xref -> person id
+    pedigree: HashMap<(String, String), String>, // (indi, fam) -> relationship
+    photos: Vec<PendingPhoto>,
+    report: ImportReport,
+}
+
+impl<'a> Importer<'a> {
+    fn new(conn: &'a Connection, roots: &'a [Node], base_dir: Option<&'a Path>) -> Self {
+        let notes = roots
+            .iter()
+            .filter(|r| r.tag == "NOTE")
+            .filter_map(|r| r.xref.clone().map(|x| (x, r.value.clone())))
+            .collect();
+        let objects = roots
+            .iter()
+            .filter(|r| r.tag == "OBJE")
+            .filter_map(|r| r.xref.clone().map(|x| (x, (object_file(r), object_primary(r)))))
+            .collect();
+        Importer { conn, roots, base_dir, notes, objects, ids: HashMap::new(), pedigree: HashMap::new(), photos: vec![], report: ImportReport::default() }
+    }
+
+    fn run(mut self) -> AppResult<ImportReport> {
+        self.report.sources_skipped = self.roots.iter().filter(|r| r.tag == "SOUR").count();
+        for r in self.roots.iter().filter(|r| r.tag == "INDI") {
+            if let Err(e) = self.person(r) {
+                self.warn(format!("Skipped a person ({}): {e}", r.xref.clone().unwrap_or_default()));
+            }
+        }
+        for r in self.roots.iter().filter(|r| r.tag == "FAM") {
+            if let Err(e) = self.family(r) {
+                self.warn(format!("Skipped a family ({}): {e}", r.xref.clone().unwrap_or_default()));
+            }
+        }
+        self.import_photos();
+        Ok(self.report)
+    }
+
+    fn warn(&mut self, msg: String) {
+        if self.report.warnings.len() < 50 {
+            self.report.warnings.push(msg);
+        }
+    }
+
+    fn note_text(&self, node: &Node) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        for n in node.children_tagged("NOTE") {
+            let text = match n.pointer() {
+                Some(p) => self.notes.get(p).cloned().unwrap_or_default(),
+                None => n.value.clone(),
+            };
+            let text = text.trim().to_string();
+            if !text.is_empty() {
+                parts.push(text);
+            }
+        }
+        parts.join("\n\n")
+    }
+
+    fn person(&mut self, r: &Node) -> AppResult<()> {
+        let xref = r.xref.clone().unwrap_or_default();
+        let names: Vec<&Node> = r.children_tagged("NAME").collect();
+        let (mut given, mut surname) = names.first().map(|n| split_name(n)).unwrap_or_default();
+        if let Some(n) = names.first() {
+            if !n.value_of("GIVN").trim().is_empty() {
+                given = n.value_of("GIVN").trim().to_string();
+            }
+            if !n.value_of("SURN").trim().is_empty() {
+                surname = n.value_of("SURN").trim().to_string();
+            }
+        }
+        let nickname = names.iter().map(|n| n.value_of("NICK").trim()).find(|v| !v.is_empty()).unwrap_or("").to_string();
+        let sex = match r.value_of("SEX").trim().to_ascii_uppercase().chars().next() {
+            Some('M') => "male",
+            Some('F') => "female",
+            _ => "unknown",
+        };
+        let mut maiden = names
+            .iter()
+            .find(|n| matches!(n.value_of("TYPE").trim().to_ascii_lowercase().as_str(), "maiden" | "birth"))
+            .map(|n| split_name(n).1)
+            .unwrap_or_default();
+        if maiden.is_empty() && sex == "female" && names.len() > 1 {
+            let second = split_name(names[1]).1;
+            if !second.is_empty() && second != surname {
+                maiden = second;
+            }
+        }
+        let notes = self.note_text(r);
+        if !notes.is_empty() {
+            self.report.notes += 1;
+        }
+
+        let has_death = r.child("DEAT").is_some() || r.child("BURI").is_some() || r.child("CREM").is_some();
+        let birth_year = r.child("BIRT").map(|b| crate::dates::parse_date(b.value_of("DATE"))).and_then(|d| d.sort).map(|s| (s / 10_000) as i32);
+        let this_year = chrono::Utc::now().format("%Y").to_string().parse::<i32>().unwrap_or(2026);
+        let is_living = !has_death && birth_year.map(|y| this_year - y < 110).unwrap_or(true);
+
+        let input = PersonInput {
+            given_names: if given.is_empty() && surname.is_empty() { format!("Unknown ({xref})") } else { given },
+            surname,
+            maiden_name: maiden,
+            nickname,
+            sex: sex.into(),
+            is_living,
+            notes,
+        };
+        let id = people::create(self.conn, &input)?;
+        self.ids.insert(xref.clone(), id);
+        self.report.people += 1;
+
+        for child in &r.children {
+            if let Some((kind, label)) = person_event_kind(child) {
+                self.event("person", id, kind, label, child)?;
+            }
+        }
+
+        for famc in r.children_tagged("FAMC") {
+            if let Some(f) = famc.pointer() {
+                let rel = match famc.value_of("PEDI").trim().to_ascii_lowercase().as_str() {
+                    "adopted" => "adopted",
+                    "foster" => "foster",
+                    "step" => "step",
+                    _ => "biological",
+                };
+                self.pedigree.insert((xref.clone(), f.to_string()), rel.to_string());
+            }
+        }
+
+        let mut first = true;
+        for obje in r.children_tagged("OBJE") {
+            let (file, primary) = match obje.pointer() {
+                Some(p) => match self.objects.get(p) {
+                    Some(o) => o.clone(),
+                    None => continue,
+                },
+                None => (object_file(obje), object_primary(obje)),
+            };
+            if file.is_empty() {
+                continue;
+            }
+            self.photos.push(PendingPhoto { person_id: id, file, primary: primary || first });
+            first = false;
+        }
+        Ok(())
+    }
+
+    fn event(&mut self, owner_type: &str, owner_id: i64, kind: &str, label: String, node: &Node) -> AppResult<()> {
+        let value = node.value.trim();
+        let description = if value.is_empty() || value.eq_ignore_ascii_case("Y") { String::new() } else { value.to_string() };
+        let mut place = node.value_of("PLAC").trim().to_string();
+        if place.is_empty() {
+            if let Some(addr) = node.child("ADDR") {
+                place = addr.value.replace('\n', ", ");
+            }
+        }
+        let date = node.value_of("DATE").trim();
+        let notes = self.note_text(node);
+        if date.is_empty() && place.is_empty() && description.is_empty() && notes.is_empty() && !matches!(kind, "birth" | "death" | "marriage") {
+            return Ok(());
+        }
+        if date.is_empty() && place.is_empty() && description.is_empty() && notes.is_empty() && kind != "death" {
+            return Ok(());
+        }
+        let cause = node.value_of("CAUS").trim();
+        let notes = if cause.is_empty() { notes } else if notes.is_empty() { format!("Cause: {cause}") } else { format!("Cause: {cause}\n\n{notes}") };
+        events::create(self.conn, owner_type, owner_id, &EventInput { kind: kind.into(), label, date_text: date.into(), place, description, notes })?;
+        self.report.events += 1;
+        Ok(())
+    }
+
+    fn family(&mut self, r: &Node) -> AppResult<()> {
+        let xref = r.xref.clone().unwrap_or_default();
+        let lookup = |tag: &str| r.child(tag).and_then(|n| n.pointer()).and_then(|p| self.ids.get(p).copied());
+        let (p1, p2) = (lookup("HUSB"), lookup("WIFE"));
+        let children: Vec<(String, i64)> = r
+            .children_tagged("CHIL")
+            .filter_map(|c| c.pointer().and_then(|p| self.ids.get(p).map(|id| (p.to_string(), *id))))
+            .collect();
+        if p1.is_none() && p2.is_none() {
+            if children.is_empty() {
+                return Ok(());
+            }
+            self.warn(format!("Family {xref} has children but no parents; its {} children were left unlinked.", children.len()));
+            return Ok(());
+        }
+        let fid = families::create(self.conn, p1, p2)?;
+        self.report.families += 1;
+        for (child_xref, child_id) in children {
+            let rel = self.pedigree.get(&(child_xref.clone(), xref.clone())).cloned().unwrap_or_else(|| "biological".into());
+            if let Err(e) = families::add_child(self.conn, fid, child_id, &rel) {
+                self.warn(format!("Could not link child {child_xref} to family {xref}: {e}"));
+            }
+        }
+        let notes = self.note_text(r);
+        if !notes.is_empty() {
+            families::update_notes(self.conn, fid, &notes)?;
+            self.report.notes += 1;
+        }
+        for child in &r.children {
+            if let Some((kind, label)) = family_event_kind(child) {
+                self.event("family", fid, kind, label, child)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn import_photos(&mut self) {
+        let pending = std::mem::take(&mut self.photos);
+        let mut missing_named = 0;
+        for p in pending {
+            let Some(path) = self.resolve_file(&p.file) else {
+                self.report.photos_missing += 1;
+                if missing_named < 10 {
+                    self.warn(format!("Photo not found: {}", p.file));
+                    missing_named += 1;
+                }
+                continue;
+            };
+            match crate::media::process_file(&path).and_then(|img| {
+                let mid = media::insert(self.conn, &img)?;
+                media::link(self.conn, mid, "person", p.person_id)?;
+                if p.primary {
+                    media::set_profile(self.conn, p.person_id, Some(mid))?;
+                }
+                Ok(())
+            }) {
+                Ok(()) => self.report.photos_added += 1,
+                Err(e) => {
+                    self.report.photos_missing += 1;
+                    self.warn(format!("Could not import photo {}: {e}", p.file));
+                }
+            }
+        }
+    }
+
+    /// Absolute path, path relative to the .ged file, or just the file name next to it.
+    fn resolve_file(&self, file: &str) -> Option<PathBuf> {
+        let cleaned = file.trim().replace('\\', "/");
+        let candidates: Vec<PathBuf> = {
+            let mut v = vec![PathBuf::from(&cleaned)];
+            if let Some(base) = self.base_dir {
+                v.push(base.join(&cleaned));
+                if let Some(name) = Path::new(&cleaned).file_name() {
+                    v.push(base.join(name));
+                    v.push(base.join("Media").join(name));
+                }
+            }
+            v
+        };
+        candidates.into_iter().find(|c| c.is_file())
+    }
+}
+
+fn object_file(node: &Node) -> String {
+    node.value_of("FILE").trim().to_string()
+}
+
+fn object_primary(node: &Node) -> bool {
+    node.children.iter().any(|c| c.tag == "_PRIM" && c.value.trim().eq_ignore_ascii_case("Y"))
+}
+
+/// "John Henry /Smith/ Jr" -> ("John Henry", "Smith Jr"); without slashes the last word is the surname.
+fn split_name(name: &Node) -> (String, String) {
+    let raw = name.value.trim();
+    if let (Some(a), Some(b)) = (raw.find('/'), raw.rfind('/')) {
+        if b > a {
+            let given = raw[..a].trim().to_string();
+            let surname = raw[a + 1..b].trim().to_string();
+            let suffix = raw[b + 1..].trim();
+            let surname = if suffix.is_empty() { surname } else { format!("{surname} {suffix}") };
+            return (given, surname.trim().to_string());
+        }
+    }
+    let mut words: Vec<&str> = raw.split_whitespace().collect();
+    if words.len() > 1 {
+        let surname = words.pop().unwrap().to_string();
+        (words.join(" "), surname)
+    } else {
+        (raw.to_string(), String::new())
+    }
+}
+
+fn person_event_kind(node: &Node) -> Option<(&'static str, String)> {
+    let kind = match node.tag.as_str() {
+        "BIRT" => "birth",
+        "CHR" | "BAPM" | "CHRA" => "christening",
+        "DEAT" => "death",
+        "BURI" | "CREM" => "burial",
+        "OCCU" => "occupation",
+        "RESI" => "residence",
+        "EDUC" | "GRAD" => "education",
+        "MILI" | "_MILT" | "_MILI" => "military",
+        "IMMI" | "EMIG" | "NATU" => "immigration",
+        "EVEN" | "FACT" | "RETI" | "PROB" | "WILL" | "CENS" | "RELI" | "CONF" => "custom",
+        _ => return None,
+    };
+    let label = if kind == "custom" {
+        let t = node.value_of("TYPE").trim();
+        if !t.is_empty() {
+            t.to_string()
+        } else {
+            match node.tag.as_str() {
+                "RETI" => "Retirement",
+                "PROB" => "Probate",
+                "WILL" => "Will",
+                "CENS" => "Census",
+                "RELI" => "Religion",
+                "CONF" => "Confirmation",
+                _ => "Event",
+            }
+            .to_string()
+        }
+    } else {
+        String::new()
+    };
+    Some((kind, label))
+}
+
+fn family_event_kind(node: &Node) -> Option<(&'static str, String)> {
+    let kind = match node.tag.as_str() {
+        "MARR" => "marriage",
+        "ENGA" | "MARB" | "MARL" => "engagement",
+        "DIV" | "ANUL" => "divorce",
+        "_SEPR" | "DIVF" => "separation",
+        "EVEN" => "custom",
+        _ => return None,
+    };
+    let label = if kind == "custom" {
+        let t = node.value_of("TYPE").trim();
+        if t.is_empty() { "Event".to_string() } else { t.to_string() }
+    } else {
+        String::new()
+    };
+    Some((kind, label))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::test_db;
+
+    const SAMPLE: &str = "0 HEAD\n1 SOUR FTM\n1 CHAR UTF-8\n\
+0 @I1@ INDI\n1 NAME John Henry /Smith/ Jr\n2 NICK Jack\n1 SEX M\n1 BIRT\n2 DATE 12 MAR 1890\n2 PLAC Boston, MA\n1 DEAT\n2 DATE ABT 1960\n1 OCCU Carpenter\n2 DATE BET 1910 AND 1920\n1 NOTE @N1@\n1 FAMS @F1@\n\
+0 @I2@ INDI\n1 NAME Mary /Jones/\n2 TYPE maiden\n1 NAME Mary /Smith/\n1 SEX F\n1 BIRT\n2 DATE 1892\n1 FAMS @F1@\n\
+0 @I3@ INDI\n1 NAME Anne /Smith/\n1 SEX F\n1 BIRT\n2 DATE 3 JUN 1915\n1 FAMC @F1@\n2 PEDI adopted\n1 NOTE Inline note line one\n2 CONT line two\n\
+0 @I4@ INDI\n1 NAME Bob /Smith/\n1 SEX M\n1 FAMC @F1@\n1 EVEN\n2 TYPE Retirement party\n2 DATE 1980\n\
+0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n1 CHIL @I3@\n1 CHIL @I4@\n1 MARR\n2 DATE 5 MAY 1912\n2 PLAC Salem, MA\n1 NOTE Married in the rain\n\
+0 @N1@ NOTE He built boats.\n1 CONT Loved the sea.\n\
+0 @S1@ SOUR\n1 TITL Census 1900\n0 TRLR\n";
+
+    #[test]
+    fn imports_people_families_events_and_notes() {
+        let db = test_db();
+        let report = import_text(&db, SAMPLE, None).unwrap();
+        assert_eq!(report.people, 4);
+        assert_eq!(report.families, 1);
+        assert_eq!(report.sources_skipped, 1);
+        assert_eq!(report.notes, 3);
+        assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+
+        let all = people::list(&db.conn, "").unwrap();
+        let john = all.iter().find(|p| p.given_names == "John Henry").unwrap();
+        assert_eq!(john.surname, "Smith Jr");
+        assert_eq!(john.sex, "male");
+        assert!(!john.is_living);
+        assert_eq!(john.birth_display, "12 Mar 1890");
+        assert_eq!(john.death_display, "about 1960");
+        let full = people::get(&db.conn, john.id).unwrap();
+        assert_eq!(full.nickname, "Jack");
+        assert_eq!(full.notes, "He built boats.\nLoved the sea.");
+        let ev = events::list(&db.conn, "person", john.id).unwrap();
+        let occ = ev.iter().find(|e| e.kind == "occupation").unwrap();
+        assert_eq!(occ.description, "Carpenter");
+        assert_eq!(occ.date_display, "between 1910 and 1920");
+
+        let mary = all.iter().find(|p| p.given_names == "Mary").unwrap();
+        let mary_full = people::get(&db.conn, mary.id).unwrap();
+        assert_eq!(mary_full.maiden_name, "Jones");
+        assert!(!mary.is_living, "born 1892 with no death recorded: treated as deceased by the 110-year rule");
+
+        let anne = all.iter().find(|p| p.given_names == "Anne").unwrap();
+        assert_eq!(people::get(&db.conn, anne.id).unwrap().notes, "Inline note line one\nline two");
+        let fams = families::for_child(&db.conn, anne.id).unwrap();
+        assert_eq!(fams.len(), 1);
+        assert_eq!(fams[0].children.iter().find(|c| c.person.id == anne.id).unwrap().relationship, "adopted");
+        assert_eq!(fams[0].partner1.as_ref().unwrap().id, john.id);
+        assert_eq!(fams[0].events[0].kind, "marriage");
+        assert_eq!(fams[0].events[0].place, "Salem, MA");
+        assert_eq!(fams[0].notes, "Married in the rain");
+
+        let bob = all.iter().find(|p| p.given_names == "Bob").unwrap();
+        let bob_ev = events::list(&db.conn, "person", bob.id).unwrap();
+        assert_eq!(bob_ev[0].kind, "custom");
+        assert_eq!(bob_ev[0].label, "Retirement party");
+    }
+
+    #[test]
+    fn mary_born_1892_is_not_living() {
+        // Sanity on the 110-year rule: 2026 - 1892 = 134.
+        let db = test_db();
+        import_text(&db, SAMPLE, None).unwrap();
+        let mary = people::list(&db.conn, "Mary").unwrap().remove(0);
+        assert!(!mary.is_living);
+    }
+
+    #[test]
+    fn name_splitting() {
+        let n = |v: &str| Node { tag: "NAME".into(), xref: None, value: v.into(), children: vec![] };
+        assert_eq!(split_name(&n("John /Smith/")), ("John".into(), "Smith".into()));
+        assert_eq!(split_name(&n("/Smith/")), ("".into(), "Smith".into()));
+        assert_eq!(split_name(&n("John Smith")), ("John".into(), "Smith".into()));
+        assert_eq!(split_name(&n("Madonna")), ("Madonna".into(), "".into()));
+    }
+
+    #[test]
+    fn imports_photos_next_to_the_file() {
+        let dir = std::env::temp_dir().join(format!("ftree-ged-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("john.png"), crate::media::test_png(300, 200)).unwrap();
+        let ged = "0 HEAD\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME John /Smith/\n1 OBJE\n2 FILE C:\\Users\\old\\Pictures\\john.png\n1 OBJE @O1@\n0 @O1@ OBJE\n1 FILE missing.jpg\n0 TRLR\n";
+        let db = test_db();
+        let report = import_text(&db, ged, Some(&dir)).unwrap();
+        assert_eq!(report.photos_added, 1);
+        assert_eq!(report.photos_missing, 1);
+        let john = people::list(&db.conn, "").unwrap().remove(0);
+        assert!(john.profile_media_id.is_some());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn preview_rejects_non_gedcom() {
+        let dir = std::env::temp_dir().join(format!("ftree-gedprev-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("x.ged");
+        std::fs::write(&p, "hello world").unwrap();
+        assert!(preview(&p).is_err());
+        std::fs::write(&p, SAMPLE).unwrap();
+        let pv = preview(&p).unwrap();
+        assert_eq!((pv.people, pv.families), (4, 1));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

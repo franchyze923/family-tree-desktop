@@ -39,7 +39,9 @@
   const mediaInfo = (m) => ({ id: m.id, caption: m.caption, date_text: m.date_text, date_display: m.date_text, width: 800, height: 600, mime: 'image/jpeg', created_at: now() });
   const handlers = {
     'plugin:dialog|save': ({ options }) => (options?.filters?.[0]?.name === 'JPEG photo' ? '/Users/test/Desktop/copy.jpg' : '/Users/test/Documents/Family Tree/Our Family.ftree'),
-    'plugin:dialog|open': ({ options }) => (options?.filters?.[0]?.name === 'Photos' ? ['/Users/test/Pictures/a.jpg', '/Users/test/Pictures/b.heic'] : null),
+    'plugin:dialog|open': ({ options }) => (options?.filters?.[0]?.name === 'Photos' ? ['/Users/test/Pictures/a.jpg', '/Users/test/Pictures/b.heic'] : options?.filters?.[0]?.name === 'GEDCOM family file' ? '/Users/test/Desktop/old-tree.ged' : null),
+    preview_gedcom: ({ path }) => ({ people: 3, families: 1, photos: 0, file_name: path.split('/').pop() }),
+    import_gedcom: () => { const a = createPerson({ given_names: 'Imported', surname: 'Ancestor', sex: 'male', is_living: false }); const b = createPerson({ given_names: 'Imported', surname: 'Spouse', sex: 'female', is_living: false }); const c = createPerson({ given_names: 'Imported', surname: 'Child', sex: 'unknown', is_living: true }); state.families.push({ id: nextId++, p1: a.id, p2: b.id, children: [c.id] }); return { people: 3, families: 1, events: 2, notes: 1, photos_added: 0, photos_missing: 0, sources_skipped: 1, warnings: ['Family F9 has children but no parents; its 1 children were left unlinked.'] }; },
     add_photos: ({ ownerType, ownerId, paths }) => { const added = paths.map(p => { const m = { id: nextId++, caption: '', date_text: '', path: p }; state.media.push(m); state.links.push({ media_id: m.id, owner_type: ownerType, owner_id: ownerId }); return mediaInfo(m); }); return { added, failed: [] }; },
     list_media: ({ ownerType, ownerId }) => state.links.filter(l => l.owner_type === ownerType && l.owner_id === ownerId).map(l => mediaInfo(state.media.find(m => m.id === l.media_id))),
     media_bytes: () => PNG.buffer.slice(0),

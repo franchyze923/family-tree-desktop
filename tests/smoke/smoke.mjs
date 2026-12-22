@@ -89,6 +89,16 @@ await (await maryRow.asElement().$('.avatar-btn')).click();
 await page.waitForFunction(() => [...document.querySelectorAll('.person-row')].find(r => r.textContent.includes('Mary Smith'))?.querySelector('.avatar.has-photo img'));
 console.log('list circle set Mary photo: true');
 await shot('6-people-list');
+// GEDCOM import into this tree
+await clickText('.search button', 'Import'); await page.waitForSelector('dialog[open]');
+console.log('import confirm:', await page.$eval('dialog[open] .dialog-body', e => e.textContent.slice(0, 60)));
+await clickText('dialog[open] .dialog-foot button', 'Import');
+await page.waitForFunction(() => document.querySelector('dialog[open] .report'));
+await shot('6b-import-report');
+await clickText('dialog[open] .dialog-foot button', 'Done');
+await page.waitForFunction(() => document.querySelectorAll('.person-row').length === 7);
+console.log('people after import:', await page.$$eval('.person-row .name', els => els.length));
+
 // Search
 await page.type('.search input', 'eliz'); await new Promise(r => setTimeout(r, 200));
 const names = await page.$$eval('.people .name', els => els.map(e => e.textContent));
