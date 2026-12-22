@@ -25,3 +25,10 @@ dist-ssr
 
 # Smoke test output
 tests/smoke/shots
+
+# Never commit family data
+*.ftree
+*.ged
+*.gedcom
+# Rust build output
+src-tauri/target

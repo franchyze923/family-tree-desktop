@@ -31,6 +31,34 @@ npm run tauri dev
 
 Release builds: `npm run tauri build`.
 
+### Windows
+
+Install, in this order (all free):
+
+1. **Visual Studio Build Tools** from https://visualstudio.microsoft.com/visual-cpp-build-tools/
+   and tick the "Desktop development with C++" workload. Rust needs its linker.
+2. **Rust** from https://rustup.rs (run `rustup-init.exe`, accept the defaults).
+3. **Node 24 LTS** from https://nodejs.org.
+4. **WebView2** is already part of Windows 10/11; nothing to install.
+
+Then, in a fresh PowerShell or Command Prompt so the PATH changes are picked up:
+
+```
+git clone <this repo>
+cd family-tree
+npm install
+npm run tauri dev
+```
+
+`npm run tauri build` makes an installer under
+`src-tauri\target\release\bundle\` (an `.msi` and an NSIS `.exe` setup). Unsigned
+installers show a SmartScreen "unrecognised app" warning on first run; click
+"More info" then "Run anyway". Code signing removes that and is a later step.
+
+Notes for Windows: HEIC photos (iPhone) convert via `sips` on macOS only; on Windows
+they are reported as "could not add" until a converter is wired in. Headless UI tests
+need Google Chrome at its default install path.
+
 ## Tests
 
 ```bash
