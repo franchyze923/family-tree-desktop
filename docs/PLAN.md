@@ -124,6 +124,17 @@ and response. Undo is implemented in Rust as an inverse-operation stack.
 - Rust unit tests for dates, migrations, GEDCOM; Vitest for the frontend
 - Release: `npm run tauri build` per platform; signing + notarization on macOS
 
+## Status
+
+- **Done (2026-12-22):** Rust data layer with SQLite schema v1, forward-only migrations,
+  backup-before-upgrade, daily automatic backup on open, fuzzy date parser, people /
+  families / events repositories with unit tests, typed Tauri commands. Frontend: welcome
+  screen (new / open / recent), people list with search, add/edit person, person page with
+  parents, spouses and children, facts, autosaving notes, remove with undo, text zoom.
+  Headless-Chrome smoke test with a fake Tauri bridge.
+- **Next:** family view and pedigree chart (SVG), photos (add, thumbnail, profile photo),
+  printing (family group sheet, pedigree), proper undo stack, installers.
+
 ## Open items
 
 - Final app name and `.ftree` extension name

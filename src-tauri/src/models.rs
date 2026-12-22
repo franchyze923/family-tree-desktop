@@ -1,0 +1,138 @@
+use serde::{Deserialize, Serialize};
+
+use crate::dates::DateQualifier;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Person {
+    pub id: i64,
+    pub given_names: String,
+    pub surname: String,
+    pub maiden_name: String,
+    pub nickname: String,
+    pub sex: String,
+    pub is_living: bool,
+    pub profile_media_id: Option<i64>,
+    pub notes: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PersonInput {
+    pub given_names: String,
+    pub surname: String,
+    #[serde(default)]
+    pub maiden_name: String,
+    #[serde(default)]
+    pub nickname: String,
+    #[serde(default = "default_sex")]
+    pub sex: String,
+    #[serde(default = "default_true")]
+    pub is_living: bool,
+    #[serde(default)]
+    pub notes: String,
+}
+
+fn default_sex() -> String {
+    "unknown".into()
+}
+fn default_true() -> bool {
+    true
+}
+
+impl Default for PersonInput {
+    fn default() -> Self {
+        PersonInput {
+            given_names: String::new(),
+            surname: String::new(),
+            maiden_name: String::new(),
+            nickname: String::new(),
+            sex: default_sex(),
+            is_living: true,
+            notes: String::new(),
+        }
+    }
+}
+
+/// One row in a people list or a chart box.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PersonSummary {
+    pub id: i64,
+    pub given_names: String,
+    pub surname: String,
+    pub sex: String,
+    pub is_living: bool,
+    pub profile_media_id: Option<i64>,
+    pub birth_display: String,
+    pub birth_sort: Option<i64>,
+    pub death_display: String,
+    pub death_sort: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Event {
+    pub id: i64,
+    pub owner_type: String,
+    pub owner_id: i64,
+    pub kind: String,
+    pub label: String,
+    pub date_text: String,
+    pub date_qualifier: DateQualifier,
+    pub date_sort: Option<i64>,
+    pub date_sort_end: Option<i64>,
+    pub date_display: String,
+    pub place: String,
+    pub description: String,
+    pub notes: String,
+    pub sort_order: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct EventInput {
+    pub kind: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub date_text: String,
+    #[serde(default)]
+    pub place: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FamilyChild {
+    pub person: PersonSummary,
+    pub relationship: String,
+    pub sort_order: i64,
+}
+
+/// A union plus everyone in it, ready for display.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Family {
+    pub id: i64,
+    pub partner1: Option<PersonSummary>,
+    pub partner2: Option<PersonSummary>,
+    pub children: Vec<FamilyChild>,
+    pub events: Vec<Event>,
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PersonDetail {
+    pub person: Person,
+    pub events: Vec<Event>,
+    /// Families in which this person is a child.
+    pub parent_families: Vec<Family>,
+    /// Families in which this person is a partner.
+    pub families: Vec<Family>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TreeInfo {
+    pub path: String,
+    pub name: String,
+    pub people_count: i64,
+}

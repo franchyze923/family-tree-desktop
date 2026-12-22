@@ -30,3 +30,14 @@ npm run tauri dev
 ```
 
 Release builds: `npm run tauri build`.
+
+## Tests
+
+```bash
+npm test
+```
+
+`npm run test:rust` runs the backend unit tests (dates, migrations, people, families,
+events, backups). `npm run test:ui` drives the real UI in headless Chrome against a fake
+Tauri bridge (`tests/smoke/mock-tauri.js`) and writes screenshots to `tests/smoke/shots/`.
+It needs Google Chrome installed.

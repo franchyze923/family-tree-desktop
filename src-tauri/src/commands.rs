@@ -1,0 +1,324 @@
+//! Every operation the UI can perform. The frontend never touches SQL.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use tauri::{AppHandle, State};
+
+use crate::backup;
+use crate::dates::{parse_date, ParsedDate};
+use crate::db::{events, families, people, Database};
+use crate::error::{AppError, AppResult};
+use crate::models::{Event, EventInput, Family, Person, PersonDetail, PersonInput, PersonSummary, TreeInfo};
+use crate::settings::{self, AppSettings};
+
+#[derive(Default)]
+pub struct AppState {
+    pub db: Mutex<Option<Database>>,
+}
+
+fn with_db<T>(state: &State<'_, AppState>, f: impl FnOnce(&Database) -> AppResult<T>) -> AppResult<T> {
+    let guard = state.db.lock().map_err(|_| AppError::Other("The tree is busy. Please try again.".into()))?;
+    let db = guard.as_ref().ok_or(AppError::NoTreeOpen)?;
+    f(db)
+}
+
+fn info(db: &Database) -> AppResult<TreeInfo> {
+    Ok(TreeInfo { path: db.path.to_string_lossy().to_string(), name: db.name(), people_count: db.people_count()? })
+}
+
+// ---------- app / files ----------
+
+#[tauri::command]
+pub fn app_settings(app: AppHandle) -> AppSettings {
+    settings::load(&app)
+}
+
+#[tauri::command]
+pub fn set_text_zoom(app: AppHandle, zoom: f64) -> AppResult<AppSettings> {
+    let mut s = settings::load(&app);
+    s.text_zoom = zoom.clamp(0.8, 2.0);
+    settings::save(&app, &s)?;
+    Ok(s)
+}
+
+#[tauri::command]
+pub fn default_tree_dir(app: AppHandle) -> AppResult<String> {
+    Ok(settings::default_tree_dir(&app)?.to_string_lossy().to_string())
+}
+
+fn with_extension(path: &str) -> PathBuf {
+    let mut p = PathBuf::from(path);
+    if p.extension().map(|e| e != "ftree").unwrap_or(true) {
+        p.set_extension("ftree");
+    }
+    p
+}
+
+#[tauri::command]
+pub fn new_tree(app: AppHandle, state: State<'_, AppState>, path: String) -> AppResult<TreeInfo> {
+    let path = with_extension(&path);
+    let db = Database::create(&path)?;
+    let result = info(&db)?;
+    *state.db.lock().map_err(|_| AppError::Other("busy".into()))? = Some(db);
+    settings::remember_file(&app, &result.path)?;
+    Ok(result)
+}
+
+#[tauri::command]
+pub fn open_tree(app: AppHandle, state: State<'_, AppState>, path: String) -> AppResult<TreeInfo> {
+    let db = match Database::open(&PathBuf::from(&path)) {
+        Ok(db) => db,
+        Err(e) => {
+            if matches!(e, AppError::NotFound(_)) {
+                settings::forget_file(&app, &path)?;
+            }
+            return Err(e);
+        }
+    };
+    // One automatic backup per day, taken on open.
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    if db.get_setting("last_backup_day")?.as_deref() != Some(today.as_str()) {
+        backup::backup_open(&db)?;
+        db.set_setting("last_backup_day", &today)?;
+    }
+    let result = info(&db)?;
+    *state.db.lock().map_err(|_| AppError::Other("busy".into()))? = Some(db);
+    settings::remember_file(&app, &result.path)?;
+    Ok(result)
+}
+
+#[tauri::command]
+pub fn close_tree(state: State<'_, AppState>) -> AppResult<()> {
+    *state.db.lock().map_err(|_| AppError::Other("busy".into()))? = None;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn current_tree(state: State<'_, AppState>) -> AppResult<Option<TreeInfo>> {
+    let guard = state.db.lock().map_err(|_| AppError::Other("busy".into()))?;
+    guard.as_ref().map(info).transpose()
+}
+
+#[tauri::command]
+pub fn make_backup(state: State<'_, AppState>) -> AppResult<String> {
+    with_db(&state, |db| Ok(backup::backup_open(db)?.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+pub fn list_backups(state: State<'_, AppState>) -> AppResult<Vec<String>> {
+    with_db(&state, |db| backup::list(&db.path))
+}
+
+// ---------- people ----------
+
+#[tauri::command]
+pub fn list_people(state: State<'_, AppState>, query: Option<String>) -> AppResult<Vec<PersonSummary>> {
+    with_db(&state, |db| people::list(&db.conn, query.as_deref().unwrap_or("")))
+}
+
+fn detail(db: &Database, id: i64) -> AppResult<PersonDetail> {
+    Ok(PersonDetail {
+        person: people::get(&db.conn, id)?,
+        events: events::list(&db.conn, "person", id)?,
+        parent_families: families::for_child(&db.conn, id)?,
+        families: families::for_partner(&db.conn, id)?,
+    })
+}
+
+#[tauri::command]
+pub fn get_person(state: State<'_, AppState>, id: i64) -> AppResult<PersonDetail> {
+    with_db(&state, |db| detail(db, id))
+}
+
+/// Everything typed on the "Add person" form in one go.
+#[derive(Debug, serde::Deserialize)]
+pub struct NewPerson {
+    #[serde(flatten)]
+    pub person: PersonInput,
+    #[serde(default)]
+    pub birth_date: String,
+    #[serde(default)]
+    pub birth_place: String,
+    #[serde(default)]
+    pub death_date: String,
+    #[serde(default)]
+    pub death_place: String,
+}
+
+fn create_person_inner(db: &Database, input: &NewPerson) -> AppResult<i64> {
+    let id = people::create(&db.conn, &input.person)?;
+    events::set_primary(&db.conn, "person", id, "birth", &input.birth_date, &input.birth_place)?;
+    if !input.person.is_living || !input.death_date.trim().is_empty() || !input.death_place.trim().is_empty() {
+        events::set_primary(&db.conn, "person", id, "death", &input.death_date, &input.death_place)?;
+    }
+    Ok(id)
+}
+
+#[tauri::command]
+pub fn create_person(state: State<'_, AppState>, input: NewPerson) -> AppResult<Person> {
+    with_db(&state, |db| {
+        let id = create_person_inner(db, &input)?;
+        people::get(&db.conn, id)
+    })
+}
+
+#[tauri::command]
+pub fn update_person(state: State<'_, AppState>, id: i64, input: NewPerson) -> AppResult<PersonDetail> {
+    with_db(&state, |db| {
+        people::update(&db.conn, id, &input.person)?;
+        events::set_primary(&db.conn, "person", id, "birth", &input.birth_date, &input.birth_place)?;
+        events::set_primary(&db.conn, "person", id, "death", &input.death_date, &input.death_place)?;
+        detail(db, id)
+    })
+}
+
+#[tauri::command]
+pub fn update_person_notes(state: State<'_, AppState>, id: i64, notes: String) -> AppResult<()> {
+    with_db(&state, |db| people::update_notes(&db.conn, id, &notes))
+}
+
+#[tauri::command]
+pub fn delete_person(state: State<'_, AppState>, id: i64) -> AppResult<()> {
+    with_db(&state, |db| people::delete(&db.conn, id))
+}
+
+#[tauri::command]
+pub fn restore_person(state: State<'_, AppState>, id: i64) -> AppResult<()> {
+    with_db(&state, |db| people::restore(&db.conn, id))
+}
+
+// ---------- relationships ----------
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PersonRef {
+    Existing { id: i64 },
+    New { person: NewPerson },
+}
+
+fn resolve(db: &Database, r: &PersonRef) -> AppResult<i64> {
+    match r {
+        PersonRef::Existing { id } => {
+            if !people::exists(&db.conn, *id)? {
+                return Err(AppError::NotFound("That person is no longer in the tree.".into()));
+            }
+            Ok(*id)
+        }
+        PersonRef::New { person } => create_person_inner(db, person),
+    }
+}
+
+/// Add a parent to `child_id`. Fills the open slot of an existing parent family,
+/// otherwise creates a new family with this parent and the child in it.
+#[tauri::command]
+pub fn add_parent(state: State<'_, AppState>, child_id: i64, parent: PersonRef) -> AppResult<PersonDetail> {
+    with_db(&state, |db| {
+        let parent_id = resolve(db, &parent)?;
+        let existing = families::for_child(&db.conn, child_id)?;
+        let open_slot = existing.iter().find(|f| f.partner1.is_none() || f.partner2.is_none());
+        match open_slot {
+            Some(f) => families::set_partner(&db.conn, f.id, parent_id)?,
+            None => {
+                let fid = families::create(&db.conn, Some(parent_id), None)?;
+                families::add_child(&db.conn, fid, child_id, "biological")?;
+            }
+        }
+        detail(db, child_id)
+    })
+}
+
+#[tauri::command]
+pub fn add_spouse(state: State<'_, AppState>, person_id: i64, spouse: PersonRef) -> AppResult<PersonDetail> {
+    with_db(&state, |db| {
+        let spouse_id = resolve(db, &spouse)?;
+        // Reuse a single-parent family of this person if there is one.
+        let singles = families::for_partner(&db.conn, person_id)?;
+        match singles.iter().find(|f| f.partner1.is_none() || f.partner2.is_none()) {
+            Some(f) => families::set_partner(&db.conn, f.id, spouse_id)?,
+            None => {
+                families::create(&db.conn, Some(person_id), Some(spouse_id))?;
+            }
+        }
+        detail(db, person_id)
+    })
+}
+
+/// Add a child to `person_id`. `family_id` picks which union; None means the
+/// person's only (or a new single-parent) family.
+#[tauri::command]
+pub fn add_child(state: State<'_, AppState>, person_id: i64, family_id: Option<i64>, child: PersonRef, relationship: Option<String>) -> AppResult<PersonDetail> {
+    with_db(&state, |db| {
+        let child_id = resolve(db, &child)?;
+        let fid = match family_id {
+            Some(f) => f,
+            None => {
+                let fams = families::for_partner(&db.conn, person_id)?;
+                match fams.as_slice() {
+                    [only] => only.id,
+                    [] => families::create(&db.conn, Some(person_id), None)?,
+                    _ => return Err(AppError::Invalid("This person has more than one family. Please choose which one.".into())),
+                }
+            }
+        };
+        families::add_child(&db.conn, fid, child_id, relationship.as_deref().unwrap_or("biological"))?;
+        detail(db, person_id)
+    })
+}
+
+#[tauri::command]
+pub fn remove_child(state: State<'_, AppState>, family_id: i64, child_id: i64) -> AppResult<()> {
+    with_db(&state, |db| families::remove_child(&db.conn, family_id, child_id))
+}
+
+#[tauri::command]
+pub fn get_family(state: State<'_, AppState>, id: i64) -> AppResult<Family> {
+    with_db(&state, |db| families::get(&db.conn, id))
+}
+
+#[tauri::command]
+pub fn update_family_notes(state: State<'_, AppState>, id: i64, notes: String) -> AppResult<()> {
+    with_db(&state, |db| families::update_notes(&db.conn, id, &notes))
+}
+
+#[tauri::command]
+pub fn delete_family(state: State<'_, AppState>, id: i64) -> AppResult<()> {
+    with_db(&state, |db| families::delete(&db.conn, id))
+}
+
+// ---------- events ----------
+
+#[tauri::command]
+pub fn add_event(state: State<'_, AppState>, owner_type: String, owner_id: i64, input: EventInput) -> AppResult<Event> {
+    with_db(&state, |db| {
+        let id = events::create(&db.conn, &owner_type, owner_id, &input)?;
+        events::get(&db.conn, id)
+    })
+}
+
+#[tauri::command]
+pub fn update_event(state: State<'_, AppState>, id: i64, input: EventInput) -> AppResult<Event> {
+    with_db(&state, |db| {
+        events::update(&db.conn, id, &input)?;
+        events::get(&db.conn, id)
+    })
+}
+
+#[tauri::command]
+pub fn delete_event(state: State<'_, AppState>, id: i64) -> AppResult<()> {
+    with_db(&state, |db| events::delete(&db.conn, id))
+}
+
+#[tauri::command]
+pub fn event_kinds(owner_type: String) -> Vec<&'static str> {
+    match owner_type.as_str() {
+        "family" => events::FAMILY_KINDS.to_vec(),
+        _ => events::PERSON_KINDS.to_vec(),
+    }
+}
+
+/// Live preview while the user types a date.
+#[tauri::command]
+pub fn preview_date(text: String) -> ParsedDate {
+    parse_date(&text)
+}

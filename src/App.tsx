@@ -1,51 +1,100 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import { useCallback, useEffect, useState } from "react";
+import { api, AppSettings, errorText, TreeInfo } from "./lib/api";
+import { Toast, ToastState } from "./components/ui";
+import { Welcome } from "./screens/Welcome";
+import { PeopleList } from "./screens/PeopleList";
+import { PersonPage } from "./screens/PersonPage";
 
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+type Screen = { name: "people" } | { name: "person"; id: number };
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+export default function App() {
+  const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [tree, setTree] = useState<TreeInfo | null>(null);
+  const [screen, setScreen] = useState<Screen>({ name: "people" });
+  const [history, setHistory] = useState<Screen[]>([]);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const onError = useCallback((e: unknown) => setToast({ text: errorText(e), kind: "error" }), []);
+
+  useEffect(() => {
+    api.appSettings().then(async (s) => {
+      setSettings(s);
+      document.documentElement.style.fontSize = `${18 * s.text_zoom}px`;
+      const current = await api.currentTree();
+      if (current) setTree(current);
+      else if (s.last_opened) {
+        try { setTree(await api.openTree(s.last_opened)); } catch { /* fall through to Welcome */ }
+      }
+    }).catch(onError);
+  }, [onError]);
+
+  const zoom = async (delta: number) => {
+    if (!settings) return;
+    const s = await api.setTextZoom(Math.round((settings.text_zoom + delta) * 10) / 10);
+    setSettings(s);
+    document.documentElement.style.fontSize = `${18 * s.text_zoom}px`;
+  };
+
+  const go = (next: Screen) => { setHistory((h) => [...h, screen]); setScreen(next); };
+  const back = () => { const prev = history[history.length - 1]; if (!prev) return; setHistory((h) => h.slice(0, -1)); setScreen(prev); };
+  const openPerson = (id: number) => go({ name: "person", id });
+
+  const refreshTree = useCallback(() => {
+    setRefreshKey((k) => k + 1);
+    api.currentTree().then((t) => t && setTree(t)).catch(() => {});
+  }, []);
+
+  const opened = async (t: TreeInfo) => {
+    setTree(t);
+    setScreen({ name: "people" });
+    setHistory([]);
+    setSettings(await api.appSettings());
+  };
+
+  const closeTree = async () => {
+    await api.closeTree();
+    setTree(null);
+    setSettings(await api.appSettings());
+  };
+
+  const backup = async () => {
+    try { const p = await api.makeBackup(); setToast({ text: `Backup saved to ${p}`, kind: "info" }); } catch (e) { onError(e); }
+  };
+
+  const personDeleted = (id: number, name: string) => {
+    back();
+    refreshTree();
+    setToast({ text: `${name} was removed.`, kind: "info", action: { label: "Undo", run: () => api.restorePerson(id).then(refreshTree).catch(onError) } });
+  };
+
+  if (!settings) return null;
 
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
-
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
+    <div className="app">
+      {tree && (
+        <div className="toolbar">
+          <span className="title">{tree.name}</span>
+          <span className="muted">{tree.people_count} {tree.people_count === 1 ? "person" : "people"}</span>
+          <span className="spacer" />
+          <button className="btn" onClick={back} disabled={history.length === 0}>← Back</button>
+          <button className="btn" onClick={() => { setHistory([]); setScreen({ name: "people" }); }} aria-current={screen.name === "people"}>👥 People</button>
+          <button className="btn" onClick={backup}>💾 Back up</button>
+          <button className="btn" onClick={() => zoom(-0.1)} aria-label="Smaller text" disabled={settings.text_zoom <= 0.8}>A−</button>
+          <button className="btn" onClick={() => zoom(0.1)} aria-label="Larger text" disabled={settings.text_zoom >= 2}>A+</button>
+          <button className="btn" onClick={closeTree}>Close tree</button>
+        </div>
+      )}
+      <div className="main">
+        {!tree ? (
+          <Welcome settings={settings} onOpened={opened} onError={onError} />
+        ) : screen.name === "people" ? (
+          <PeopleList refreshKey={refreshKey} onOpenPerson={openPerson} onChanged={refreshTree} onError={onError} />
+        ) : (
+          <PersonPage key={screen.id} id={screen.id} onOpenPerson={openPerson} onDeleted={personDeleted} onChanged={refreshTree} onError={onError} />
+        )}
       </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
+    </div>
   );
 }
-
-export default App;

@@ -1,0 +1,78 @@
+import puppeteer from 'puppeteer-core';
+import fs from 'node:fs';
+const out = process.argv[2];
+const browser = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--no-sandbox'] });
+const page = await browser.newPage();
+await page.setViewport({ width: 1200, height: 800, deviceScaleFactor: 1 });
+const errors = [];
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+page.on('pageerror', (e) => errors.push('PAGEERROR ' + e.message));
+await page.evaluateOnNewDocument(fs.readFileSync(new URL('./mock-tauri.js', import.meta.url), 'utf8'));
+await page.goto('http://localhost:1420/', { waitUntil: 'networkidle0' });
+const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
+const clickText = async (sel, text) => {
+  const handle = await page.evaluateHandle((sel, text) => [...document.querySelectorAll(sel)].find(e => e.textContent.trim().includes(text)), sel, text);
+  if (!handle.asElement()) throw new Error(`no ${sel} with text "${text}"`);
+  await handle.asElement().click();
+};
+const type = async (id, text) => { await page.click(`#${id}`); await page.type(`#${id}`, text); };
+
+await page.waitForSelector('.welcome'); await shot('1-welcome');
+await clickText('button', 'Start a new family tree');
+await page.waitForSelector('.search input'); await shot('2-empty-people');
+
+// Add a person
+await clickText('button', 'Add a person');
+await page.waitForSelector('dialog[open] #given');
+await type('given', 'John Henry'); await type('surname', 'Smith');
+await page.click('input[name=sex][type=radio]'); // male
+await type('bdate', '12 Mar 1890'); await type('bplace', 'Boston, Massachusetts');
+await new Promise(r => setTimeout(r, 400)); await shot('3-add-person-dialog');
+await clickText('dialog[open] .dialog-foot button', 'Add');
+await page.waitForSelector('.person-head'); await shot('4-person-page');
+
+// Add mother via picker
+await clickText('button', 'Add mother');
+await page.waitForSelector('dialog[open] #given');
+await type('given', 'Mary'); await type('surname', 'Smith'); await type('maiden', 'Jones');
+await clickText('dialog[open] .dialog-foot button', 'Add');
+await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+// Add spouse and child
+await clickText('button', 'Add spouse'); await page.waitForSelector('dialog[open] #given');
+await type('given', 'Elizabeth'); await type('surname', 'Brown');
+await clickText('dialog[open] .dialog-foot button', 'Add');
+await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+await clickText('button', 'Add child'); await page.waitForSelector('dialog[open] #given');
+await type('given', 'Robert');
+await clickText('dialog[open] .dialog-foot button', 'Add');
+await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+// Add a fact
+await clickText('button', 'Add a fact'); await page.waitForSelector('dialog[open] #kind');
+await page.select('#kind', 'occupation'); await type('fdesc', 'Carpenter'); await type('fdate', 'about 1915');
+await clickText('dialog[open] .dialog-foot button', 'Save');
+await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+await new Promise(r => setTimeout(r, 300));
+await shot('5-person-with-family');
+
+// Back to people list
+await clickText('.toolbar button', 'People'); await page.waitForSelector('.people'); await shot('6-people-list');
+// Search
+await page.type('.search input', 'eliz'); await new Promise(r => setTimeout(r, 200));
+const names = await page.$$eval('.people .name', els => els.map(e => e.textContent));
+console.log('search results:', names);
+// Error toast path: create person with no name
+await page.click('.search input', { clickCount: 3 }); await page.keyboard.press('Backspace');
+await clickText('button', 'Add a person'); await page.waitForSelector('dialog[open] #given');
+await clickText('dialog[open] .dialog-foot button', 'Add');
+await page.waitForSelector('.toast.error'); await shot('7-validation-toast');
+console.log('toast:', await page.$eval('.toast', e => e.textContent));
+await page.keyboard.press('Escape');
+// Zoom
+await clickText('.toolbar button', 'A+'); await clickText('.toolbar button', 'A+');
+console.log('font-size after zoom:', await page.evaluate(() => document.documentElement.style.fontSize));
+await shot('8-zoomed-list');
+
+console.log('people in mock:', await page.evaluate(() => window.__MOCK_STATE__.people.map(p => p.given_names + ' ' + p.surname)));
+console.log('console errors:', errors);
+await browser.close();
+process.exit(errors.length ? 1 : 0);

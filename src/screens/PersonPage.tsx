@@ -1,0 +1,252 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  api, EventInput, factLabel, Family, FactEvent, fullName, lifeSpan, NewPerson, PersonDetail, PersonRef, PersonSummary,
+} from "../lib/api";
+import { Avatar, Dialog } from "../components/ui";
+import { PersonForm } from "../components/PersonForm";
+import { PersonPicker, sexDefaultFor } from "../components/PersonPicker";
+import { FactDialog } from "../components/FactDialog";
+
+type Picker =
+  | { kind: "parent"; role: "father" | "mother" }
+  | { kind: "spouse" }
+  | { kind: "child"; familyId: number | null; otherParent: PersonSummary | null };
+
+export function PersonPage({ id, onOpenPerson, onDeleted, onChanged, onError }: {
+  id: number;
+  onOpenPerson: (id: number) => void;
+  onDeleted: (id: number, name: string) => void;
+  onChanged: () => void;
+  onError: (e: unknown) => void;
+}) {
+  const [detail, setDetail] = useState<PersonDetail | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<NewPerson | null>(null);
+  const [picker, setPicker] = useState<Picker | null>(null);
+  const [fact, setFact] = useState<{ owner: "person" | "family"; ownerId: number; existing: FactEvent | null } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const load = useCallback(() => api.getPerson(id).then(setDetail).catch(onError), [id, onError]);
+  useEffect(() => { load(); }, [load]);
+
+  const refresh = (d?: PersonDetail) => { if (d) setDetail(d); else load(); onChanged(); };
+
+  // Notes autosave, debounced.
+  const notesTimer = useRef<number | undefined>(undefined);
+  const onNotes = (text: string) => {
+    if (!detail) return;
+    setDetail({ ...detail, person: { ...detail.person, notes: text } });
+    window.clearTimeout(notesTimer.current);
+    notesTimer.current = window.setTimeout(() => api.updatePersonNotes(id, text).catch(onError), 600);
+  };
+
+  if (!detail) return <div className="content"><div className="empty">Loading…</div></div>;
+  const { person, events, parent_families, families } = detail;
+  const name = fullName(person);
+  const birth = events.find((e) => e.kind === "birth");
+  const death = events.find((e) => e.kind === "death");
+
+  const startEdit = () => {
+    setDraft({
+      given_names: person.given_names, surname: person.surname, maiden_name: person.maiden_name, nickname: person.nickname,
+      sex: person.sex, is_living: person.is_living, notes: person.notes,
+      birth_date: birth?.date_text ?? "", birth_place: birth?.place ?? "",
+      death_date: death?.date_text ?? "", death_place: death?.place ?? "",
+    });
+    setEditing(true);
+  };
+
+  const saveEdit = async () => {
+    if (!draft) return;
+    try { refresh(await api.updatePerson(id, draft)); setEditing(false); } catch (e) { onError(e); }
+  };
+
+  const pick = async (ref: PersonRef) => {
+    if (!picker) return;
+    try {
+      let d: PersonDetail;
+      if (picker.kind === "parent") d = await api.addParent(id, ref);
+      else if (picker.kind === "spouse") d = await api.addSpouse(id, ref);
+      else d = await api.addChild(id, picker.familyId, ref);
+      refresh(d);
+      setPicker(null);
+    } catch (e) { onError(e); }
+  };
+
+  const saveFact = async (input: EventInput) => {
+    if (!fact) return;
+    try {
+      if (fact.existing) await api.updateEvent(fact.existing.id, input);
+      else await api.addEvent(fact.owner, fact.ownerId, input);
+      setFact(null);
+      refresh();
+    } catch (e) { onError(e); }
+  };
+
+  const deleteFact = async () => {
+    if (!fact?.existing) return;
+    try { await api.deleteEvent(fact.existing.id); setFact(null); refresh(); } catch (e) { onError(e); }
+  };
+
+  const removePerson = async () => {
+    try { await api.deletePerson(id); setConfirmDelete(false); onDeleted(id, name); } catch (e) { onError(e); }
+  };
+
+  const parents = parent_families.flatMap((f) => [f.partner1, f.partner2]).filter((p): p is PersonSummary => !!p);
+  const hasFather = parents.some((p) => p.sex === "male");
+  const hasMother = parents.some((p) => p.sex === "female");
+  const parentSlotsOpen = parent_families.length === 0 || parent_families.some((f) => !f.partner1 || !f.partner2);
+
+  const otherPartner = (f: Family) => (f.partner1?.id === id ? f.partner2 : f.partner1);
+  // Children usually take the father's surname; fall back to this person's.
+  const childSurname = (() => {
+    if (picker?.kind !== "child") return person.surname;
+    if (person.sex === "male") return person.surname;
+    return picker.otherParent?.sex === "male" ? picker.otherParent.surname : person.surname;
+  })();
+
+  const Chip = ({ p, rel }: { p: PersonSummary; rel?: string }) => (
+    <button className="chip" onClick={() => onOpenPerson(p.id)}>
+      <Avatar sex={p.sex} name={fullName(p)} />
+      <span>{fullName(p)}</span>
+      <span className="years">{lifeSpan(p)}</span>
+      {rel && rel !== "biological" && <span className="rel">{rel}</span>}
+    </button>
+  );
+
+  return (
+    <div className="content narrow">
+      <div className="person-head">
+        <Avatar sex={person.sex} name={name} size="lg" />
+        <div>
+          <h1>{name}{person.nickname ? <span className="sub"> “{person.nickname}”</span> : null}</h1>
+          <div className="sub">
+            {person.maiden_name && <>née {person.maiden_name} · </>}
+            {birth?.date_display ? `Born ${birth.date_display}` : ""}{birth?.place ? `, ${birth.place}` : ""}
+            {death ? <> · Died {death.date_display}{death.place ? `, ${death.place}` : ""}</> : person.is_living ? " · Living" : ""}
+          </div>
+        </div>
+        <div className="actions">
+          <button className="btn" onClick={startEdit}>✎ Edit</button>
+          <button className="btn danger" onClick={() => setConfirmDelete(true)}>Remove</button>
+        </div>
+      </div>
+
+      <div className="section">
+        <div className="section-head">
+          <h2>Parents</h2>
+          <span className="spacer" />
+          {parentSlotsOpen && !hasFather && <button className="btn" onClick={() => setPicker({ kind: "parent", role: "father" })}>＋ Add father</button>}
+          {parentSlotsOpen && !hasMother && <button className="btn" onClick={() => setPicker({ kind: "parent", role: "mother" })}>＋ Add mother</button>}
+        </div>
+        <div className="section-body relatives">
+          {parents.length === 0 ? <span className="muted">No parents recorded yet.</span> : parents.map((p) => <Chip key={p.id} p={p} />)}
+        </div>
+      </div>
+
+      <div className="section">
+        <div className="section-head">
+          <h2>Spouses and children</h2>
+          <span className="spacer" />
+          <button className="btn" onClick={() => setPicker({ kind: "spouse" })}>＋ Add spouse</button>
+          {families.length <= 1 && (
+            <button className="btn" onClick={() => setPicker({ kind: "child", familyId: families[0]?.id ?? null, otherParent: families[0] ? otherPartner(families[0]) : null })}>＋ Add child</button>
+          )}
+        </div>
+        <div className="section-body">
+          {families.length === 0 && <span className="muted">No spouse or children recorded yet.</span>}
+          {families.map((f) => {
+            const spouse = otherPartner(f);
+            const marriage = f.events.find((e) => e.kind === "marriage");
+            return (
+              <div className="family-block" key={f.id}>
+                <div className="family-title">
+                  {spouse ? <>With <Chip p={spouse} /></> : <span>Children (no spouse recorded)</span>}
+                  {marriage && <span>· married {marriage.date_display}{marriage.place ? `, ${marriage.place}` : ""}</span>}
+                  <span className="spacer" />
+                  <button className="btn link" onClick={() => setFact({ owner: "family", ownerId: f.id, existing: marriage ?? null })}>
+                    {marriage ? "Edit marriage" : "Add marriage details"}
+                  </button>
+                  {families.length > 1 && (
+                    <button className="btn link" onClick={() => setPicker({ kind: "child", familyId: f.id, otherParent: spouse })}>＋ Add child</button>
+                  )}
+                </div>
+                <div className="relatives">
+                  {f.children.length === 0 ? <span className="muted">No children recorded.</span> : f.children.map((c) => <Chip key={c.person.id} p={c.person} rel={c.relationship} />)}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="section">
+        <div className="section-head">
+          <h2>Facts</h2>
+          <span className="spacer" />
+          <button className="btn" onClick={() => setFact({ owner: "person", ownerId: id, existing: null })}>＋ Add a fact</button>
+        </div>
+        <div className="section-body">
+          {events.length === 0 ? <span className="muted">No facts yet. Birth and death are added from Edit; other facts here.</span> : (
+            <table className="facts">
+              <tbody>
+                {events.map((e) => (
+                  <tr key={e.id}>
+                    <th>{factLabel(e)}</th>
+                    <td>
+                      {e.date_display}{e.date_display && e.place ? ", " : ""}<span className="place">{e.place}</span>
+                      {e.description && <div>{e.description}</div>}
+                      {e.notes && <div className="muted">{e.notes}</div>}
+                    </td>
+                    <td className="row-actions"><button className="btn link" onClick={() => setFact({ owner: "person", ownerId: id, existing: e })}>Edit</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+
+      <div className="section">
+        <div className="section-head"><h2>Notes</h2><span className="spacer" /><span className="muted">Saved automatically</span></div>
+        <div className="section-body">
+          <textarea className="notes" value={person.notes} onChange={(e) => onNotes(e.target.value)} placeholder="Stories, memories, anything worth remembering about this person…" />
+        </div>
+      </div>
+
+      {/* Dialogs */}
+      <Dialog open={editing} title={`Edit ${name}`} onClose={() => setEditing(false)}
+        footer={<><button className="btn" onClick={() => setEditing(false)}>Cancel</button><button className="btn primary" onClick={saveEdit}>Save</button></>}>
+        {draft && <PersonForm value={draft} onChange={setDraft} autoFocus />}
+      </Dialog>
+
+      <PersonPicker
+        open={picker !== null}
+        title={picker?.kind === "parent" ? `Add ${picker.role} of ${name}` : picker?.kind === "spouse" ? `Add spouse of ${name}` : `Add child of ${name}`}
+        excludeIds={[id]}
+        defaults={
+          picker?.kind === "parent" ? sexDefaultFor(picker.role)
+          : picker?.kind === "spouse" ? sexDefaultFor("spouse-of", person.sex)
+          : { surname: childSurname }
+        }
+        onPick={pick}
+        onClose={() => setPicker(null)}
+      />
+
+      <FactDialog
+        open={fact !== null}
+        ownerType={fact?.owner ?? "person"}
+        existing={fact?.existing ?? null}
+        onSave={saveFact}
+        onDelete={fact?.existing ? deleteFact : undefined}
+        onClose={() => setFact(null)}
+      />
+
+      <Dialog open={confirmDelete} title={`Remove ${name}?`} onClose={() => setConfirmDelete(false)}
+        footer={<><button className="btn" onClick={() => setConfirmDelete(false)}>Keep</button><button className="btn danger" onClick={removePerson}>Remove</button></>}>
+        <p>{name} will be removed from the tree, along with their place in any families. You can undo this right afterwards.</p>
+        <p className="muted">Their facts and notes are kept in the file in case you change your mind.</p>
+      </Dialog>
+    </div>
+  );
+}

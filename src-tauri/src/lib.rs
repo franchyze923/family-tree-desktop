@@ -1,14 +1,49 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
-}
+mod backup;
+mod commands;
+mod dates;
+mod db;
+mod error;
+mod models;
+mod settings;
+
+use commands::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
+        .plugin(tauri_plugin_dialog::init())
+        .manage(AppState::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::app_settings,
+            commands::set_text_zoom,
+            commands::default_tree_dir,
+            commands::new_tree,
+            commands::open_tree,
+            commands::close_tree,
+            commands::current_tree,
+            commands::make_backup,
+            commands::list_backups,
+            commands::list_people,
+            commands::get_person,
+            commands::create_person,
+            commands::update_person,
+            commands::update_person_notes,
+            commands::delete_person,
+            commands::restore_person,
+            commands::add_parent,
+            commands::add_spouse,
+            commands::add_child,
+            commands::remove_child,
+            commands::get_family,
+            commands::update_family_notes,
+            commands::delete_family,
+            commands::add_event,
+            commands::update_event,
+            commands::delete_event,
+            commands::event_kinds,
+            commands::preview_date,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

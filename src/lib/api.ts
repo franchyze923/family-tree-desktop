@@ -1,0 +1,204 @@
+// Typed client for every Rust command. Argument names are camelCase on the JS side
+// (Tauri converts them); struct fields inside stay snake_case.
+import { invoke } from "@tauri-apps/api/core";
+
+export type Sex = "male" | "female" | "unknown";
+export type DateQualifier = "exact" | "about" | "before" | "after" | "between" | "estimated" | "unknown";
+
+export interface AppSettings {
+  recent_files: string[];
+  last_opened: string | null;
+  text_zoom: number;
+}
+
+export interface TreeInfo {
+  path: string;
+  name: string;
+  people_count: number;
+}
+
+export interface PersonSummary {
+  id: number;
+  given_names: string;
+  surname: string;
+  sex: Sex;
+  is_living: boolean;
+  profile_media_id: number | null;
+  birth_display: string;
+  birth_sort: number | null;
+  death_display: string;
+  death_sort: number | null;
+}
+
+export interface Person {
+  id: number;
+  given_names: string;
+  surname: string;
+  maiden_name: string;
+  nickname: string;
+  sex: Sex;
+  is_living: boolean;
+  profile_media_id: number | null;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FactEvent {
+  id: number;
+  owner_type: "person" | "family";
+  owner_id: number;
+  kind: string;
+  label: string;
+  date_text: string;
+  date_qualifier: DateQualifier;
+  date_sort: number | null;
+  date_sort_end: number | null;
+  date_display: string;
+  place: string;
+  description: string;
+  notes: string;
+  sort_order: number;
+}
+
+export interface EventInput {
+  kind: string;
+  label?: string;
+  date_text?: string;
+  place?: string;
+  description?: string;
+  notes?: string;
+}
+
+export interface FamilyChild {
+  person: PersonSummary;
+  relationship: "biological" | "adopted" | "step" | "foster";
+  sort_order: number;
+}
+
+export interface Family {
+  id: number;
+  partner1: PersonSummary | null;
+  partner2: PersonSummary | null;
+  children: FamilyChild[];
+  events: FactEvent[];
+  notes: string;
+}
+
+export interface PersonDetail {
+  person: Person;
+  events: FactEvent[];
+  parent_families: Family[];
+  families: Family[];
+}
+
+export interface NewPerson {
+  given_names: string;
+  surname: string;
+  maiden_name: string;
+  nickname: string;
+  sex: Sex;
+  is_living: boolean;
+  notes: string;
+  birth_date: string;
+  birth_place: string;
+  death_date: string;
+  death_place: string;
+}
+
+export type PersonRef = { kind: "existing"; id: number } | { kind: "new"; person: NewPerson };
+
+export interface ParsedDate {
+  text: string;
+  qualifier: DateQualifier;
+  sort: number | null;
+  sort_end: number | null;
+  display: string;
+}
+
+export const emptyNewPerson = (): NewPerson => ({
+  given_names: "",
+  surname: "",
+  maiden_name: "",
+  nickname: "",
+  sex: "unknown",
+  is_living: true,
+  notes: "",
+  birth_date: "",
+  birth_place: "",
+  death_date: "",
+  death_place: "",
+});
+
+export const api = {
+  appSettings: () => invoke<AppSettings>("app_settings"),
+  setTextZoom: (zoom: number) => invoke<AppSettings>("set_text_zoom", { zoom }),
+  defaultTreeDir: () => invoke<string>("default_tree_dir"),
+  newTree: (path: string) => invoke<TreeInfo>("new_tree", { path }),
+  openTree: (path: string) => invoke<TreeInfo>("open_tree", { path }),
+  closeTree: () => invoke<void>("close_tree"),
+  currentTree: () => invoke<TreeInfo | null>("current_tree"),
+  makeBackup: () => invoke<string>("make_backup"),
+  listBackups: () => invoke<string[]>("list_backups"),
+
+  listPeople: (query: string) => invoke<PersonSummary[]>("list_people", { query }),
+  getPerson: (id: number) => invoke<PersonDetail>("get_person", { id }),
+  createPerson: (input: NewPerson) => invoke<Person>("create_person", { input }),
+  updatePerson: (id: number, input: NewPerson) => invoke<PersonDetail>("update_person", { id, input }),
+  updatePersonNotes: (id: number, notes: string) => invoke<void>("update_person_notes", { id, notes }),
+  deletePerson: (id: number) => invoke<void>("delete_person", { id }),
+  restorePerson: (id: number) => invoke<void>("restore_person", { id }),
+
+  addParent: (childId: number, parent: PersonRef) => invoke<PersonDetail>("add_parent", { childId, parent }),
+  addSpouse: (personId: number, spouse: PersonRef) => invoke<PersonDetail>("add_spouse", { personId, spouse }),
+  addChild: (personId: number, familyId: number | null, child: PersonRef) =>
+    invoke<PersonDetail>("add_child", { personId, familyId, child, relationship: null }),
+  removeChild: (familyId: number, childId: number) => invoke<void>("remove_child", { familyId, childId }),
+  getFamily: (id: number) => invoke<Family>("get_family", { id }),
+  updateFamilyNotes: (id: number, notes: string) => invoke<void>("update_family_notes", { id, notes }),
+
+  addEvent: (ownerType: "person" | "family", ownerId: number, input: EventInput) =>
+    invoke<FactEvent>("add_event", { ownerType, ownerId, input }),
+  updateEvent: (id: number, input: EventInput) => invoke<FactEvent>("update_event", { id, input }),
+  deleteEvent: (id: number) => invoke<void>("delete_event", { id }),
+  eventKinds: (ownerType: "person" | "family") => invoke<string[]>("event_kinds", { ownerType }),
+  previewDate: (text: string) => invoke<ParsedDate>("preview_date", { text }),
+};
+
+export function fullName(p: { given_names: string; surname: string }): string {
+  return [p.given_names, p.surname].filter(Boolean).join(" ") || "(no name)";
+}
+
+export function lifeSpan(p: PersonSummary): string {
+  const b = p.birth_display;
+  const d = p.death_display || (p.is_living ? "" : "?");
+  if (!b && !d) return p.is_living ? "" : "deceased";
+  return `${b || "?"} – ${d || (p.is_living ? "living" : "?")}`;
+}
+
+export const FACT_LABELS: Record<string, string> = {
+  birth: "Born",
+  christening: "Christened",
+  death: "Died",
+  burial: "Buried",
+  occupation: "Occupation",
+  residence: "Lived at",
+  education: "Education",
+  military: "Military service",
+  immigration: "Immigrated",
+  marriage: "Married",
+  engagement: "Engaged",
+  divorce: "Divorced",
+  separation: "Separated",
+  custom: "Other",
+};
+
+export function factLabel(e: { kind: string; label: string }): string {
+  return e.kind === "custom" && e.label ? e.label : (FACT_LABELS[e.kind] ?? e.kind);
+}
+
+export function errorText(e: unknown): string {
+  if (typeof e === "string") return e;
+  if (e instanceof Error) return e.message;
+  return "Something went wrong.";
+}
