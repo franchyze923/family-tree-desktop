@@ -1,5 +1,6 @@
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { api, AppSettings, TreeInfo } from "../lib/api";
+import { TreeLogo } from "../components/TreeLogo";
 
 const FILTER = [{ name: "Family Tree", extensions: ["ftree"] }];
 
@@ -33,9 +34,12 @@ export function Welcome({ settings, onOpened, onError }: {
   return (
     <div className="content">
       <div className="welcome">
-        <div>
-          <h1>Family Tree</h1>
-          <p className="lead">Everything you enter is saved automatically into one family file. There is no Save button.</p>
+        <div className="hero">
+          <TreeLogo size={120} />
+          <div>
+            <h1>Family Tree</h1>
+            <p className="lead">Everything you enter is saved automatically into one family file. There is no Save button.</p>
+          </div>
         </div>
         <div className="actions">
           <button className="btn primary big" onClick={createNew}><span className="icon">＋</span> Start a new family tree</button>

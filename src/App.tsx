@@ -4,6 +4,7 @@ import { Toast, ToastState } from "./components/ui";
 import { Welcome } from "./screens/Welcome";
 import { PeopleList } from "./screens/PeopleList";
 import { PersonPage } from "./screens/PersonPage";
+import { TreeLogo } from "./components/TreeLogo";
 
 type Screen = { name: "people" } | { name: "person"; id: number };
 
@@ -74,7 +75,7 @@ export default function App() {
     <div className="app">
       {tree && (
         <div className="toolbar">
-          <span className="title">{tree.name}</span>
+          <span className="brand"><TreeLogo size={34} /><span className="title">{tree.name}</span></span>
           <span className="muted">{tree.people_count} {tree.people_count === 1 ? "person" : "people"}</span>
           <span className="spacer" />
           <button className="btn" onClick={back} disabled={history.length === 0}>← Back</button>
