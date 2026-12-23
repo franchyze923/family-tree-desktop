@@ -59,19 +59,18 @@ fn validate(input: &PersonInput) -> AppResult<()> {
     Ok(())
 }
 
+/// Lists people whose names contain every word of the query, in any order and any field:
+/// "helen pellano" finds Helen Marie Pellano, Helen Smith born Pellano, and "Nellie" Helen Pellano.
 pub fn list(conn: &Connection, query: &str) -> AppResult<Vec<PersonSummary>> {
-    let q = query.trim();
+    let words: Vec<String> = query.split_whitespace().map(|w| format!("%{}%", w.replace(['%', '_'], ""))).filter(|w| w.len() > 2).collect();
+    let haystack = "(p.title || ' ' || p.given_names || ' ' || p.surname || ' ' || p.maiden_name || ' ' || p.nickname)";
+    let conds: Vec<String> = (1..=words.len()).map(|i| format!("AND {haystack} LIKE ?{i}")).collect();
     let sql = format!(
         "{SUMMARY_SQL} WHERE p.deleted_at IS NULL {} ORDER BY p.surname COLLATE NOCASE, p.given_names COLLATE NOCASE, p.id",
-        if q.is_empty() { "" } else { "AND (p.given_names || ' ' || p.surname LIKE ?1 OR p.surname || ' ' || p.given_names LIKE ?1 OR p.nickname LIKE ?1 OR p.maiden_name LIKE ?1)" }
+        conds.join(" ")
     );
     let mut stmt = conn.prepare(&sql)?;
-    let rows = if q.is_empty() {
-        stmt.query_map([], summary_from_row)?.collect::<Result<Vec<_>, _>>()?
-    } else {
-        let pattern = format!("%{}%", q);
-        stmt.query_map([pattern], summary_from_row)?.collect::<Result<Vec<_>, _>>()?
-    };
+    let rows = stmt.query_map(rusqlite::params_from_iter(words.iter()), summary_from_row)?.collect::<Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
@@ -163,6 +162,26 @@ mod tests {
 
     fn input(given: &str, surname: &str) -> PersonInput {
         PersonInput { given_names: given.into(), surname: surname.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn search_matches_every_word_across_name_fields() {
+        let db = test_db();
+        let mk = |g: &str, sn: &str, maiden: &str, nick: &str| {
+            create(&db.conn, &PersonInput { given_names: g.into(), surname: sn.into(), maiden_name: maiden.into(), nickname: nick.into(), ..Default::default() }).unwrap()
+        };
+        mk("Helen Marie", "Pellano", "", "");
+        mk("Helen", "Smith", "Pellano", "");
+        mk("Mary", "Pellano", "", "Helen");
+        mk("Helen", "Jones", "", "");
+        mk("George", "Pellano", "", "");
+        let names = |q: &str| list(&db.conn, q).unwrap().len();
+        assert_eq!(names("helen pellano"), 3, "middle name, maiden name and nickname all count");
+        assert_eq!(names("pellano helen"), 3, "word order does not matter");
+        assert_eq!(names("pellano"), 4);
+        assert_eq!(names("  Helen  "), 4);
+        assert_eq!(names("helen pellano jones"), 0);
+        assert_eq!(names(""), 5);
     }
 
     #[test]

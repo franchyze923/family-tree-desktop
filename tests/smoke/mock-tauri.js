@@ -117,7 +117,7 @@
     close_tree: () => (state.tree = null, null),
     current_tree: () => treeInfo(),
     make_backup: () => '/Users/test/Documents/Family Tree/Backups/Our Family 2026-12-22.ftree',
-    list_people: ({ query }) => state.people.filter(p => !p.deleted && (p.given_names + ' ' + p.surname).toLowerCase().includes((query ?? '').toLowerCase())).map(summary),
+    list_people: ({ query }) => { const words = (query ?? '').toLowerCase().split(/\s+/).filter(Boolean); return state.people.filter(p => !p.deleted && words.every(w => [p.title, p.given_names, p.surname, p.maiden_name, p.nickname].join(' ').toLowerCase().includes(w))).map(summary); },
     get_person: ({ id }) => detail(id),
     research_report: () => { const rows = state.people.filter(p => !p.deleted).map(p => ({ person: summary(p), birth_place: state.events.find(e => e.owner_type === 'person' && e.owner_id === p.id && e.kind === 'birth')?.place ?? '', death_place: state.events.find(e => e.owner_type === 'person' && e.owner_id === p.id && e.kind === 'death')?.place ?? '', gaps: gapsFor(p) })).filter(r => r.gaps.length); return { rows, total: rows.reduce((n, r) => n + r.gaps.length, 0), enabled: state.researchItems }; },
     research_items: () => ITEMS,
