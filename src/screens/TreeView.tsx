@@ -6,17 +6,43 @@ import { usePhotoUrl } from "../lib/photos";
 const ZOOMS = [0.5, 0.65, 0.8, 1, 1.25, 1.5];
 
 const PHOTO_D = 44;
+const PHOTO_X = 10;
+const PHOTO_CX = PHOTO_X + PHOTO_D / 2;
+const TEXT_LEFT = PHOTO_X + PHOTO_D + 9;
 
-function BoxPhoto({ mediaId, clipId }: { mediaId: number; clipId: string }) {
+/** Round portrait with a thin cream ring; a quiet silhouette when there is no photo. */
+function Portrait({ mediaId, clipId }: { mediaId: number | null; clipId: string }) {
   const url = usePhotoUrl(mediaId, "thumb");
-  if (!url) return null;
+  const cy = BOX_H / 2;
+  const r = PHOTO_D / 2;
+  if (!url) {
+    return (
+      <g className="silhouette" transform={`translate(${PHOTO_CX} ${cy})`}>
+        <circle r={r} />
+        <circle cy={-4} r={7} />
+        <path d={`M${-13} ${r - 2} a13 13 0 0 1 26 0`} />
+      </g>
+    );
+  }
   return (
     <>
-      <clipPath id={clipId}><circle cx={9 + PHOTO_D / 2} cy={BOX_H / 2} r={PHOTO_D / 2} /></clipPath>
-      <image href={url} x={9} y={(BOX_H - PHOTO_D) / 2} width={PHOTO_D} height={PHOTO_D} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clipId})`} />
+      <clipPath id={clipId}><circle cx={PHOTO_CX} cy={cy} r={r} /></clipPath>
+      <image href={url} x={PHOTO_X} y={cy - r} width={PHOTO_D} height={PHOTO_D} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clipId})`} />
+      <circle className="ring" cx={PHOTO_CX} cy={cy} r={r} />
     </>
   );
 }
+
+/** Frame colour by generation: deep green for the oldest row, light leaf green for the youngest. */
+function genColour(gen: number, minGen: number, maxGen: number): string {
+  const t = maxGen === minGen ? 0.5 : (gen - minGen) / (maxGen - minGen);
+  const from = [47, 79, 43];    // #2f4f2b
+  const to = [142, 178, 122];   // #8eb27a
+  const c = from.map((f, i) => Math.round(f + (to[i] - f) * t));
+  return `rgb(${c[0]} ${c[1]} ${c[2]})`;
+}
+
+const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function truncate(s: string, max: number) {
   return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s;
@@ -45,14 +71,24 @@ export function TreeView({ focusId, refreshKey, onFocusChange, onOpenPerson, onE
   const layout = useMemo(() => (graph && effectiveFocus != null ? layoutTree(graph, effectiveFocus, gens, gens) : null), [graph, effectiveFocus, gens]);
   const zoom = ZOOMS[zoomIdx];
 
-  // Scroll so the focus box is centred whenever the chart changes.
+  // Scroll so the focus box is centred whenever the chart changes: instantly the first
+  // time, with a gentle slide after that (unless the system asks for no motion).
+  const settled = useRef(false);
   useEffect(() => {
     const el = scroller.current;
     if (!el || !layout?.focus) return;
     const fx = (layout.focus.x + BOX_W / 2) * zoom;
     const fy = (layout.focus.y + BOX_H / 2) * zoom;
-    el.scrollTo({ left: fx - el.clientWidth / 2, top: fy - el.clientHeight / 2 });
+    const behavior: ScrollBehavior = settled.current && !reducedMotion() ? "smooth" : "auto";
+    el.scrollTo({ left: fx - el.clientWidth / 2, top: fy - el.clientHeight / 2, behavior });
+    settled.current = true;
   }, [layout, zoom]);
+
+  const [minGen, maxGen] = useMemo(() => {
+    if (!layout) return [0, 0];
+    const gs = layout.boxes.map((b) => b.gen);
+    return [Math.min(...gs), Math.max(...gs)];
+  }, [layout]);
 
   const focusPerson: PersonSummary | undefined = graph?.people.find((p) => p.id === effectiveFocus);
 
@@ -84,6 +120,11 @@ export function TreeView({ focusId, refreshKey, onFocusChange, onOpenPerson, onE
           role="img"
           aria-label={`Family tree centred on ${fullName(focusPerson)}`}
         >
+          <defs>
+            <filter id="box-shadow" x="-10%" y="-20%" width="120%" height="150%">
+              <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#4a3a22" floodOpacity="0.22" />
+            </filter>
+          </defs>
           {layout.lines.map((l, i) => <path key={i} d={l.d} className={`tree-line ${l.kind}`} />)}
           {layout.boxes.map((b) => (
             <g
@@ -96,20 +137,10 @@ export function TreeView({ focusId, refreshKey, onFocusChange, onOpenPerson, onE
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.focus ? onOpenPerson(b.person.id) : onFocusChange(b.person.id); } }}
             >
               <title>{fullName(b.person)}{lifeSpan(b.person) ? `, ${lifeSpan(b.person)}` : ""}. {b.focus ? "Click to open details." : "Click to centre the tree here."}</title>
-              <rect width={BOX_W} height={BOX_H} rx={8} />
-              {b.person.profile_media_id != null && <BoxPhoto mediaId={b.person.profile_media_id} clipId={`clip-${b.person.id}-${Math.round(b.x)}-${Math.round(b.y)}`} />}
-              {(() => {
-                const hasPhoto = b.person.profile_media_id != null;
-                const left = hasPhoto ? 9 + PHOTO_D + 8 : 0;
-                const cx = left + (BOX_W - left) / 2;
-                const maxChars = hasPhoto ? 17 : 25;
-                return (
-                  <>
-                    <text className="name" x={cx} y={26} textAnchor="middle">{shortName(b.person, maxChars)}</text>
-                    <text className="years" x={cx} y={47} textAnchor="middle">{truncate(lifeSpan(b.person), hasPhoto ? 20 : 30)}</text>
-                  </>
-                );
-              })()}
+              <rect width={BOX_W} height={BOX_H} rx={10} filter="url(#box-shadow)" style={b.focus ? undefined : { stroke: genColour(b.gen, minGen, maxGen) }} />
+              <Portrait mediaId={b.person.profile_media_id} clipId={`clip-${b.person.id}-${Math.round(b.x)}-${Math.round(b.y)}`} />
+              <text className="name" x={TEXT_LEFT} y={27}>{shortName(b.person, 19)}</text>
+              <text className="years" x={TEXT_LEFT} y={47}>{truncate(lifeSpan(b.person), 22)}</text>
             </g>
           ))}
         </svg>

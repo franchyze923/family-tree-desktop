@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { api, AppSettings, TreeInfo } from "../lib/api";
+import { api, AppSettings, RecentTree, TreeInfo } from "../lib/api";
+import { Icon } from "../components/Icons";
 import { TreeLogo } from "../components/TreeLogo";
 import { GedcomImporter } from "../components/GedcomImporter";
 import { Guide, guideSeen } from "../components/Guide";
@@ -13,6 +14,8 @@ export function Welcome({ settings, onOpened, onError }: {
   onError: (e: unknown) => void;
 }) {
   const [guideOpen, setGuideOpen] = useState(() => !guideSeen());
+  const [recent, setRecent] = useState<RecentTree[]>([]);
+  useEffect(() => { api.recentTrees().then(setRecent).catch(() => setRecent([])); }, [settings.recent_files]);
   const createNew = async () => {
     try {
       const dir = await api.defaultTreeDir();
@@ -47,8 +50,8 @@ export function Welcome({ settings, onOpened, onError }: {
           </div>
         </div>
         <div className="actions">
-          <button className="btn primary big" onClick={createNew}><span className="icon">＋</span> Start a new family tree</button>
-          <button className="btn big" onClick={openExisting}><span className="icon">📂</span> Open a family tree…</button>
+          <button className="btn primary big" onClick={createNew}><Icon name="plus" /> Start a new family tree</button>
+          <button className="btn big" onClick={openExisting}><Icon name="folder" /> Open a family tree…</button>
         </div>
         <div className="actions">
           <GedcomImporter
@@ -60,18 +63,50 @@ export function Welcome({ settings, onOpened, onError }: {
           />
         </div>
         <Guide open={guideOpen} onClose={() => setGuideOpen(false)} />
-        {settings.recent_files.length > 0 && (
+        {recent.length > 0 && (
           <div className="recent">
             <h2>Recently opened</h2>
-            {settings.recent_files.map((f) => (
-              <button key={f} onClick={() => openRecent(f)}>
-                <span>{f.split("/").pop()?.replace(/\.ftree$/, "")}</span>
-                <span className="path">{f}</span>
-              </button>
-            ))}
+            <div className="recent-cards">
+              {recent.map((r) => (
+                <button key={r.path} className={`recent-card ${r.exists ? "" : "missing"}`} onClick={() => openRecent(r.path)} title={r.path}>
+                  <TreeLogo size={44} />
+                  <span className="card-text">
+                    <span className="card-name">{r.name}</span>
+                    <span className="card-meta">{cardMeta(r)}</span>
+                    <span className="path">{folderOf(r.path)}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>
     </div>
   );
+}
+
+function folderOf(path: string): string {
+  const parts = path.split(/[\\/]/);
+  parts.pop();
+  const home = parts.indexOf("Users") >= 0 ? parts.indexOf("Users") + 2 : 0;
+  return parts.slice(home).join(" › ") || path;
+}
+
+function cardMeta(r: RecentTree): string {
+  if (!r.exists) return "Can't find this file any more";
+  const bits: string[] = [];
+  if (r.people_count != null) bits.push(r.people_count === 1 ? "1 person" : `${r.people_count.toLocaleString()} people`);
+  if (r.modified_secs != null) bits.push(`changed ${whenText(r.modified_secs)}`);
+  return bits.join(" · ");
+}
+
+function whenText(secs: number): string {
+  const d = new Date(secs * 1000);
+  const now = new Date();
+  const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((startOf(now) - startOf(d)) / 86400000);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 7) return `${days} days ago`;
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
 }

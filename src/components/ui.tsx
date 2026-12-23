@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useRef } from "react";
 import { usePhotoUrl } from "../lib/photos";
+import { Icon } from "./Icons";
 
 export function Avatar({ sex, name, size, mediaId }: { sex: string; name: string; size?: "lg"; mediaId?: number | null }) {
   const initial = name.trim().charAt(0).toUpperCase() || "?";
@@ -59,7 +60,7 @@ export function Toast({ toast, onDismiss }: { toast: ToastState | null; onDismis
     <div className={`toast ${toast.kind}`} role="status">
       <span>{toast.text}</span>
       {toast.action && <button className="btn link" onClick={() => { toast.action!.run(); onDismiss(); }}>{toast.action.label}</button>}
-      <button className="btn link" onClick={onDismiss} aria-label="Dismiss">✕</button>
+      <button className="btn link" onClick={onDismiss} aria-label="Dismiss"><Icon name="close" /></button>
     </div>
   );
 }

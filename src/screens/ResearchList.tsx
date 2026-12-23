@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Icon } from "../components/Icons";
 import { fullName, lifeSpan, Gap, research, ResearchReport, ResearchRow } from "../lib/api";
 import { Avatar, Dialog } from "../components/ui";
 
@@ -55,7 +56,7 @@ export function ResearchList({ onOpenPerson, onError }: {
           </div>
         </div>
         <span className="spacer" />
-        <button className="btn" onClick={() => window.print()}>🖨 Print this list</button>
+        <button className="btn" onClick={() => window.print()}><Icon name="print" /> Print this list</button>
         <button className="btn" onClick={openSettings}>What to look for…</button>
       </div>
 

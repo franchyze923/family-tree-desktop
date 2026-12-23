@@ -18,6 +18,7 @@ pub fn run() {
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             commands::app_settings,
+            commands::recent_trees,
             commands::set_text_zoom,
             commands::default_tree_dir,
             commands::new_tree,

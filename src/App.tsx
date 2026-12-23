@@ -9,6 +9,7 @@ import { ResearchList } from "./screens/ResearchList";
 import { Gap } from "./lib/api";
 import { Guide } from "./components/Guide";
 import { TreeLogo } from "./components/TreeLogo";
+import { Icon } from "./components/Icons";
 
 type Screen = { name: "people" } | { name: "person"; id: number; gap?: Gap | null } | { name: "tree"; focusId: number | null } | { name: "research" };
 
@@ -89,14 +90,14 @@ export default function App() {
           <span className="brand"><TreeLogo size={34} /><span className="title">{tree.name}</span></span>
           <span className="muted">{tree.people_count} {tree.people_count === 1 ? "person" : "people"}</span>
           <span className="spacer" />
-          <button className="btn" onClick={back} disabled={history.length === 0}>← Back</button>
-          <button className="btn" onClick={() => { setHistory([]); setScreen({ name: "people" }); }} aria-current={screen.name === "people"}>👥 People</button>
-          <button className="btn" onClick={() => showTree(screen.name === "person" ? screen.id : null)} aria-current={screen.name === "tree"}>🌳 Tree</button>
-          <button className="btn" onClick={() => go({ name: "research" })} aria-current={screen.name === "research"}>🔍 To find out</button>
-          <button className="btn" onClick={backup}>💾 Back up</button>
+          <button className="btn" onClick={back} disabled={history.length === 0}><Icon name="back" /> Back</button>
+          <button className="btn" onClick={() => { setHistory([]); setScreen({ name: "people" }); }} aria-current={screen.name === "people"}><Icon name="people" /> People</button>
+          <button className="btn" onClick={() => showTree(screen.name === "person" ? screen.id : null)} aria-current={screen.name === "tree"}><Icon name="tree" /> Tree</button>
+          <button className="btn" onClick={() => go({ name: "research" })} aria-current={screen.name === "research"}><Icon name="search" /> To find out</button>
+          <button className="btn" onClick={backup}><Icon name="backup" /> Back up</button>
           <button className="btn" onClick={() => zoom(-0.1)} aria-label="Smaller text" disabled={settings.text_zoom <= 0.8}>A−</button>
           <button className="btn" onClick={() => zoom(0.1)} aria-label="Larger text" disabled={settings.text_zoom >= 2}>A+</button>
-          <button className="btn" onClick={() => setGuideOpen(true)}>? Help</button>
+          <button className="btn round" onClick={() => setGuideOpen(true)} aria-label="Help" title="Help: how this program works"><Icon name="help" size="1.35em" /></button>
           <button className="btn" onClick={closeTree}>Close tree</button>
         </div>
       )}

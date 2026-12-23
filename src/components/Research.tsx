@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Icon } from "./Icons";
 import { Dismissal, Gap } from "../lib/api";
 import { Dialog } from "./ui";
 
@@ -32,11 +33,11 @@ export function ResearchStrip({ gaps, dismissed, onFill, onDismiss, onUndismiss 
 
   return (
     <div className="research-strip" aria-label="Still to find">
-      {gaps.length > 0 ? <span className="strip-label">Still to find:</span> : <span className="strip-label done">Nothing left to find. 🎉</span>}
+      {gaps.length > 0 ? <span className="strip-label">Still to find:</span> : <span className="strip-label done">Nothing left to find.</span>}
       {gaps.map((g) => (
         <span key={g.key} className="gap">
           <button className="gap-fill" title={`Record the ${g.label.toLowerCase()}`} onClick={() => onFill(g)}>{gapText(g)}</button>
-          <button className="gap-x" title="Couldn't find this" aria-label={`Couldn't find the ${g.label.toLowerCase()}`} onClick={() => { setDismissing(g); setNote(""); }}>✕</button>
+          <button className="gap-x" title="Couldn't find this" aria-label={`Couldn't find the ${g.label.toLowerCase()}`} onClick={() => { setDismissing(g); setNote(""); }}><Icon name="close" size="0.9em" /></button>
         </span>
       ))}
       {dismissed.length > 0 && (

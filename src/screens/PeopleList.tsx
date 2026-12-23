@@ -4,6 +4,26 @@ import { Dialog } from "../components/ui";
 import { PersonForm } from "../components/PersonForm";
 import { AvatarButton, pickProfilePhoto } from "../components/Photos";
 import { GedcomImporter, LastImportReport, MissingPhotosButton } from "../components/GedcomImporter";
+import { Icon } from "../components/Icons";
+
+/** The letter a person files under: first letter of the surname, accents stripped. */
+function letterOf(p: PersonSummary): string {
+  const s = (p.surname || p.given_names).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  const c = s.charAt(0).toUpperCase();
+  if (!c) return "?";
+  return /[A-Z]/.test(c) ? c : /\p{L}/u.test(c) ? c : "#";
+}
+
+function groupBySurname(people: PersonSummary[]): { letter: string; people: PersonSummary[] }[] {
+  const groups: { letter: string; people: PersonSummary[] }[] = [];
+  for (const p of people) {
+    const letter = letterOf(p);
+    const last = groups[groups.length - 1];
+    if (last && last.letter === letter) last.people.push(p);
+    else groups.push({ letter, people: [p] });
+  }
+  return groups;
+}
 
 export function PeopleList({ refreshKey, onOpenPerson, onChanged, onError }: {
   refreshKey: number;
@@ -47,7 +67,7 @@ export function PeopleList({ refreshKey, onOpenPerson, onChanged, onError }: {
     <div className="content narrow">
       <div className="search">
         <input placeholder="Search by name…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search people" />
-        <button className="btn primary" onClick={() => setAdding(true)}><span className="icon">＋</span> Add a person</button>
+        <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" /> Add a person</button>
         <GedcomImporter mode="into" label="Import…" peopleCount={people.length} onImported={() => { load(); onChanged(); setImportKey((k) => k + 1); }} onError={onError} />
       </div>
       <div className="list-tools">
@@ -60,17 +80,24 @@ export function PeopleList({ refreshKey, onOpenPerson, onChanged, onError }: {
           {query ? "No one matches that name." : "No one in the tree yet. Start by adding yourself or a parent."}
         </div>
       ) : (
-        <ul className="people">
-          {people.map((p) => (
-            <li key={p.id} className="person-row">
-              <AvatarButton person={p} busy={uploadingId === p.id} onClick={() => uploadFor(p.id)} />
-              <button className="person-open" onClick={() => onOpenPerson(p.id)}>
-                <span className="name">{fullName(p)}</span>
-                <span className="years">{lifeSpan(p)}</span>
-              </button>
-            </li>
+        <div className="people-groups">
+          {groupBySurname(people).map((g, gi) => (
+            <section key={`${g.letter}-${gi}`} className="people-group">
+              <h2 className="letter" aria-label={`Surnames starting with ${g.letter}`}>{g.letter}</h2>
+              <ul className="people">
+                {g.people.map((p) => (
+                  <li key={p.id} className="person-row">
+                    <AvatarButton person={p} busy={uploadingId === p.id} onClick={() => uploadFor(p.id)} />
+                    <button className="person-open" onClick={() => onOpenPerson(p.id)}>
+                      <span className="name">{fullName(p)}</span>
+                      <span className="years">{lifeSpan(p)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
 
       <Dialog

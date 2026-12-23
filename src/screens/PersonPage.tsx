@@ -8,6 +8,7 @@ import { PersonForm } from "../components/PersonForm";
 import { PersonPicker, sexDefaultFor } from "../components/PersonPicker";
 import { FactDialog } from "../components/FactDialog";
 import { AvatarButton, MissingPhotoList, PhotoSection, pickProfilePhoto } from "../components/Photos";
+import { Icon } from "../components/Icons";
 
 type Picker =
   | { kind: "parent"; role: "father" | "mother" }
@@ -188,8 +189,8 @@ export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onDeleted, 
           </div>
         </div>
         <div className="actions">
-          <button className="btn" onClick={() => onShowTree(id)}>🌳 Show in tree</button>
-          <button className="btn" onClick={startEdit}>✎ Edit</button>
+          <button className="btn" onClick={() => onShowTree(id)}><Icon name="tree" /> Show in tree</button>
+          <button className="btn" onClick={startEdit}><Icon name="edit" /> Edit</button>
           <button className="btn danger" onClick={() => setConfirmDelete(true)}>Remove</button>
         </div>
       </div>
@@ -200,8 +201,8 @@ export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onDeleted, 
         <div className="section-head">
           <h2>Parents</h2>
           <span className="spacer" />
-          {parentSlotsOpen && !hasFather && <button className="btn" onClick={() => setPicker({ kind: "parent", role: "father" })}>＋ Add father</button>}
-          {parentSlotsOpen && !hasMother && <button className="btn" onClick={() => setPicker({ kind: "parent", role: "mother" })}>＋ Add mother</button>}
+          {parentSlotsOpen && !hasFather && <button className="btn" onClick={() => setPicker({ kind: "parent", role: "father" })}><Icon name="plus" /> Add father</button>}
+          {parentSlotsOpen && !hasMother && <button className="btn" onClick={() => setPicker({ kind: "parent", role: "mother" })}><Icon name="plus" /> Add mother</button>}
         </div>
         <div className="section-body relatives">
           {parents.length === 0 ? <span className="muted">No parents recorded yet.</span> : parents.map((p) => <Chip key={p.id} p={p} />)}
@@ -212,9 +213,9 @@ export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onDeleted, 
         <div className="section-head">
           <h2>Spouses and children</h2>
           <span className="spacer" />
-          <button className="btn" onClick={() => setPicker({ kind: "spouse" })}>＋ Add spouse</button>
+          <button className="btn" onClick={() => setPicker({ kind: "spouse" })}><Icon name="plus" /> Add spouse</button>
           {families.length <= 1 && (
-            <button className="btn" onClick={() => setPicker({ kind: "child", familyId: families[0]?.id ?? null, otherParent: families[0] ? otherPartner(families[0]) : null })}>＋ Add child</button>
+            <button className="btn" onClick={() => setPicker({ kind: "child", familyId: families[0]?.id ?? null, otherParent: families[0] ? otherPartner(families[0]) : null })}><Icon name="plus" /> Add child</button>
           )}
         </div>
         <div className="section-body">
@@ -232,7 +233,7 @@ export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onDeleted, 
                     {marriage ? "Edit marriage" : "Add marriage details"}
                   </button>
                   {families.length > 1 && (
-                    <button className="btn link" onClick={() => setPicker({ kind: "child", familyId: f.id, otherParent: spouse })}>＋ Add child</button>
+                    <button className="btn link" onClick={() => setPicker({ kind: "child", familyId: f.id, otherParent: spouse })}><Icon name="plus" /> Add child</button>
                   )}
                 </div>
                 <div className="relatives">
@@ -248,7 +249,7 @@ export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onDeleted, 
         <div className="section-head">
           <h2>Facts</h2>
           <span className="spacer" />
-          <button className="btn" onClick={() => setFact({ owner: "person", ownerId: id, existing: null })}>＋ Add a fact</button>
+          <button className="btn" onClick={() => setFact({ owner: "person", ownerId: id, existing: null })}><Icon name="plus" /> Add a fact</button>
         </div>
         <div className="section-body">
           {events.length === 0 ? <span className="muted">No facts yet. Birth and death are added from Edit; other facts here.</span> : (

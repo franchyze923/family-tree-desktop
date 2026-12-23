@@ -3,6 +3,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { api, gedcom, GedcomPreview, ImportProgress, ImportReport, PhotoOutcome, PhotoSearchReport, TreeInfo } from "../lib/api";
 import { Dialog } from "./ui";
+import { Icon } from "./Icons";
 
 const GED_FILTER = [{ name: "GEDCOM family file", extensions: ["ged", "GED", "gedcom"] }];
 
@@ -130,7 +131,7 @@ export function GedcomImporter({ mode, className, label, peopleCount, onImported
               <div className="media-pick">
                 <p><strong>Where are the photos?</strong> The file points at {stage.preview.photos} pictures. If that folder (or a copy of it) is on this computer or a connected drive, choose it and the photos are matched by name and stored inside the tree.</p>
                 <div className="media-pick-row">
-                  <button className="btn" onClick={chooseMediaDir}>📁 Choose photo folder…</button>
+                  <button className="btn" onClick={chooseMediaDir}><Icon name="folder" /> Choose photo folder…</button>
                   <span className="muted path">{mediaDir ?? "No folder chosen: photos will be skipped and you can add them later."}</span>
                   {mediaDir && <button className="btn link" onClick={() => setMediaDir(null)}>Clear</button>}
                 </div>
@@ -222,7 +223,7 @@ export function MissingPhotoFinder({ open: openNow, onClose, onError }: {
           <>
             {count != null && count > 0 && <button className="btn left" onClick={() => setConfirmGiveUp(true)}>Stop looking for these</button>}
             <button className="btn" onClick={close}>Cancel</button>
-            <button className="btn primary" onClick={chooseAndRun} disabled={count === 0}>📁 Choose a folder to look in…</button>
+            <button className="btn primary" onClick={chooseAndRun} disabled={count === 0}><Icon name="folder" /> Choose a folder to look in…</button>
           </>
         }>
         {count === 0 ? <p>No photos are missing. Everything referenced has been found or given up on.</p> : (
@@ -241,7 +242,7 @@ export function MissingPhotoFinder({ open: openNow, onClose, onError }: {
       <Dialog open={openNow && stage.name === "result"} title="Search finished" onClose={close}
         footer={
           <>
-            {stage.name === "result" && stage.report.remaining > 0 && <button className="btn" onClick={() => setStage({ name: "pick" })}>📁 Try another folder…</button>}
+            {stage.name === "result" && stage.report.remaining > 0 && <button className="btn" onClick={() => setStage({ name: "pick" })}><Icon name="folder" /> Try another folder…</button>}
             <button className="btn primary" onClick={close}>Done</button>
           </>
         }>
@@ -249,7 +250,7 @@ export function MissingPhotoFinder({ open: openNow, onClose, onError }: {
           <div className="report">
             <p>
               <strong>{stage.report.found.length}</strong> photo{stage.report.found.length === 1 ? "" : "s"} found in <span className="path">{stage.report.folder}</span>.
-              {stage.report.remaining > 0 ? ` ${stage.report.remaining} still missing.` : " Nothing is missing any more. 🎉"}
+              {stage.report.remaining > 0 ? ` ${stage.report.remaining} still missing.` : " Nothing is missing any more."}
             </p>
             <PhotoList title={`${stage.report.found.length} found and added`} items={stage.report.found} />
             <PhotoList title={`${stage.report.not_found.length} still not found`} items={stage.report.not_found} showReason />
@@ -309,7 +310,7 @@ export function ReportDialog({ open, title, report, onClose, onError, onLookElse
             <button className="btn left" onClick={() => saveReport(report)}>Save this report…</button>
           )}
           {report && report.photos_not_found.length > 0 && onLookElsewhere && (
-            <button className="btn" onClick={onLookElsewhere}>📁 Look for the missing photos in another folder…</button>
+            <button className="btn" onClick={onLookElsewhere}><Icon name="folder" /> Look for the missing photos in another folder…</button>
           )}
           <button className="btn primary" onClick={onClose}>Done</button>
         </>

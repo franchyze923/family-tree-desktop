@@ -39,6 +39,12 @@ pub fn app_settings(app: AppHandle) -> AppSettings {
     settings::load(&app)
 }
 
+/// The recently opened trees with what the welcome screen shows on each card.
+#[tauri::command]
+pub async fn recent_trees(app: AppHandle) -> Vec<settings::RecentTree> {
+    tauri::async_runtime::spawn_blocking(move || settings::recent_trees(&app)).await.unwrap_or_default()
+}
+
 #[tauri::command]
 pub fn set_text_zoom(app: AppHandle, zoom: f64) -> AppResult<AppSettings> {
     let mut s = settings::load(&app);

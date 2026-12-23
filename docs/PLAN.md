@@ -137,8 +137,13 @@ and response. Undo is implemented in Rust as an inverse-operation stack.
   rotation, resized copy + thumbnail stored as blobs (schema v2 adds media.deleted_at),
   HEIC via `sips` on macOS, captions and dates, profile photo shown in lists, chips and
   chart boxes, remove with undo, save a copy.
-- **Next:** printing (family group sheet, pedigree), proper undo stack, installers,
-  HEIC on Windows.
+- **Done (2026-12-23):** missing photos listed on the person page with find-by-hand;
+  first-run guide and Help button; visual pass: serif headings and names, tree chart with
+  curved branches, round portraits with silhouettes, generation-coloured frames, box
+  shadows and a gentle slide on re-centre; people list grouped by surname with sticky
+  letters; recent trees as cards (name, people count, last changed) via `recent_trees`;
+  one drawn SVG icon set (`Icons.tsx`) replacing emoji so Windows and macOS match.
+- **Next:** sources and citations, GEDCOM export, proper undo stack, installers.
 
 ## Open items
 

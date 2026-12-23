@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { MediaInfo, MediaOwner, MissingPhoto, PersonDetail, gedcom, photos } from "../lib/api";
 import { MissingPhotoFinder } from "./GedcomImporter";
+import { Icon } from "./Icons";
 import { usePhotoUrl } from "../lib/photos";
 import { Avatar, Dialog } from "./ui";
 import { DateHint } from "./PersonForm";
@@ -32,7 +33,7 @@ export function AvatarButton({ person, size, busy, onClick }: {
   return (
     <button className={`avatar-btn ${size ?? ""} ${busy ? "busy" : ""}`} onClick={(e) => { e.stopPropagation(); onClick(); }} disabled={busy} title={label} aria-label={label}>
       <Avatar sex={person.sex} name={name} size={size} mediaId={person.profile_media_id} />
-      <span className="avatar-badge" aria-hidden="true">📷</span>
+      <span className="avatar-badge" aria-hidden="true"><Icon name="camera" size="0.95em" /></span>
     </button>
   );
 }
@@ -93,7 +94,7 @@ export function PhotoSection({ ownerType, ownerId, profileMediaId, openPickerSig
       <div className="section-head">
         <h2>Photos</h2>
         <span className="spacer" />
-        <button className="btn" onClick={add} disabled={busy}>{busy ? "Adding…" : "＋ Add photos…"}</button>
+        <button className="btn" onClick={add} disabled={busy}>{busy ? "Adding…" : <><Icon name="plus" /> Add photos…</>}</button>
       </div>
       <div className="section-body">
         {items.length === 0 ? (
@@ -203,8 +204,8 @@ function PhotoViewer({ media, index, count, isProfile, canBeProfile, onPrev, onN
           </div>
           {canBeProfile && (
             isProfile
-              ? <button className="btn" onClick={() => onSetProfile(null)} title="Click to stop using this as the profile photo">★ Profile photo</button>
-              : <button className="btn" onClick={() => onSetProfile(media.id)}>☆ Use as profile photo</button>
+              ? <button className="btn" onClick={() => onSetProfile(null)} title="Click to stop using this as the profile photo"><Icon name="check" /> Profile photo</button>
+              : <button className="btn" onClick={() => onSetProfile(media.id)}><Icon name="person" /> Use as profile photo</button>
           )}
           <button className="btn" onClick={saveCopy}>Save a copy…</button>
           <div className="muted small">Stored at {media.width} × {media.height}. Saved automatically.</div>

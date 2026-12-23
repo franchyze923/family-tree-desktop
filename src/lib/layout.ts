@@ -2,7 +2,7 @@
 // Pure functions, no DOM. Coordinates are in SVG units; boxes are placed by top-left corner.
 import type { GraphFamily, PersonSummary, TreeGraph } from "./api";
 
-export const BOX_W = 200;
+export const BOX_W = 216;
 export const BOX_H = 62;
 export const H_GAP = 28;      // between sibling subtrees
 export const SPOUSE_GAP = 22; // between a person and their spouse
@@ -11,6 +11,12 @@ export const PAD = 40;
 
 export interface ChartBox { person: PersonSummary; x: number; y: number; focus: boolean; gen: number }
 export interface ChartLine { d: string; kind: "marriage" | "descent" }
+
+/** A smooth S-curve from one point straight down (or up) to another: the branch look. */
+function branch(x1: number, y1: number, x2: number, y2: number): string {
+  const my = (y1 + y2) / 2;
+  return `M${x1} ${y1} C${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`;
+}
 export interface ChartLayout { boxes: ChartBox[]; lines: ChartLine[]; width: number; height: number; focus: ChartBox | null }
 
 interface Index {
@@ -104,12 +110,9 @@ function placeDesc(ix: Index, node: DescNode, x0: number, gen: number, out: Char
         centers.push(left + BOX_W / 2);
         cx += child.width + H_GAP;
       }
-      const minX = Math.min(anchorX, ...centers);
-      const maxX = Math.max(anchorX, ...centers);
-      let d = `M${anchorX} ${anchorY} V${busY}`;
-      if (maxX - minX > 0.5) d += ` M${minX} ${busY} H${maxX}`;
-      for (const c of centers) d += ` M${c} ${busY} V${rowY(gen + 1)}`;
-      out.lines.push({ d, kind: "descent" });
+      // A short stem down from the couple, then one smooth branch to each child.
+      out.lines.push({ d: `M${anchorX} ${anchorY} V${busY}`, kind: "descent" });
+      for (const c of centers) out.lines.push({ d: branch(anchorX, busY, c, rowY(gen + 1)), kind: "descent" });
     }
     cursor += fam.blockW + H_GAP;
   });
@@ -148,12 +151,8 @@ function placeAncParents(ix: Index, node: AncNode, centerX: number, gen: number,
   if (centers.length === 2) {
     out.lines.push({ d: `M${centers[0] + BOX_W / 2} ${rowY(gen - 1) + BOX_H / 2} H${centers[1] - BOX_W / 2}`, kind: "marriage" });
   }
-  const minX = Math.min(centerX, ...centers);
-  const maxX = Math.max(centerX, ...centers);
-  let d = `M${centerX} ${childTop} V${busY}`;
-  if (maxX - minX > 0.5) d += ` M${minX} ${busY} H${maxX}`;
-  for (const c of centers) d += ` M${c} ${busY} V${rowY(gen - 1) + BOX_H}`;
-  out.lines.push({ d, kind: "descent" });
+  out.lines.push({ d: `M${centerX} ${childTop} V${busY}`, kind: "descent" });
+  for (const c of centers) out.lines.push({ d: branch(centerX, busY, c, rowY(gen - 1) + BOX_H), kind: "descent" });
 }
 
 // ---------- combine ----------
@@ -185,11 +184,14 @@ export function layoutTree(graph: TreeGraph, focusId: number, up: number, down: 
   return out;
 }
 
-/** Shift an absolute M/H/V path by (dx, dy). */
+/** Shift an absolute M/H/V/C path by (dx, dy). */
 function translatePath(d: string, dx: number, dy: number): string {
-  return d.replace(/([MHV])\s*(-?[\d.]+)(?:\s+(-?[\d.]+))?/g, (_m, cmd: string, a: string, b?: string) => {
-    if (cmd === "M") return `M${+a + dx} ${+(b ?? 0) + dy}`;
-    if (cmd === "H") return `H${+a + dx}`;
-    return `V${+a + dy}`;
+  return d.replace(/([MHVC])([^MHVC]*)/g, (_m, cmd: string, args: string) => {
+    const nums = args.trim().split(/[\s,]+/).filter(Boolean).map(Number);
+    if (cmd === "H") return `H${nums[0] + dx}`;
+    if (cmd === "V") return `V${nums[0] + dy}`;
+    const pts: string[] = [];
+    for (let i = 0; i < nums.length; i += 2) pts.push(`${nums[i] + dx} ${nums[i + 1] + dy}`);
+    return cmd + pts.join(", ");
   });
 }

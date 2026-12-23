@@ -1,7 +1,7 @@
 // Fake Tauri bridge so the UI can run in a plain browser for smoke tests.
 (() => {
   let nextId = 1;
-  const state = { tree: null, people: [], events: [], families: [], settings: { recent_files: [], last_opened: null, text_zoom: 1.0 } };
+  const state = { tree: null, people: [], events: [], families: [], settings: { recent_files: ['/Users/test/Documents/Family Tree/Our Family.ftree', '/Users/test/Desktop/Old copy.ftree'], last_opened: null, text_zoom: 1.0 } };
   const now = () => new Date().toISOString();
   const summary = (p) => {
     const b = state.events.find(e => e.owner_type === 'person' && e.owner_id === p.id && e.kind === 'birth');
@@ -79,6 +79,7 @@
     set_profile_photo: ({ personId, mediaId }) => (state.people.find(p => p.id === personId).profile_media_id = mediaId, null),
     export_media: () => null,
     app_settings: () => state.settings,
+    recent_trees: () => state.settings.recent_files.map((path, i) => ({ path, name: path.split('/').pop().replace('.ftree', ''), people_count: i === 0 ? 3612 : null, modified_secs: i === 0 ? Math.floor(Date.now() / 1000) - 86400 : null, exists: i === 0 })),
     set_text_zoom: ({ zoom }) => (state.settings.text_zoom = zoom, state.settings),
     default_tree_dir: () => '/Users/test/Documents/Family Tree',
     new_tree: ({ path }) => (state.tree = { path, name: path.split('/').pop().replace('.ftree', ''), people_count: 0 }, treeInfo()),

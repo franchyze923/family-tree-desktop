@@ -11,6 +11,14 @@ export interface AppSettings {
   text_zoom: number;
 }
 
+export interface RecentTree {
+  path: string;
+  name: string;
+  people_count: number | null;
+  modified_secs: number | null;
+  exists: boolean;
+}
+
 export interface TreeInfo {
   path: string;
   name: string;
@@ -153,6 +161,7 @@ export const emptyNewPerson = (): NewPerson => ({
 
 export const api = {
   appSettings: () => invoke<AppSettings>("app_settings"),
+  recentTrees: () => invoke<RecentTree[]>("recent_trees"),
   setTextZoom: (zoom: number) => invoke<AppSettings>("set_text_zoom", { zoom }),
   defaultTreeDir: () => invoke<string>("default_tree_dir"),
   newTree: (path: string) => invoke<TreeInfo>("new_tree", { path }),
