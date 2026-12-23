@@ -25,6 +25,7 @@ pub struct ExportReport {
     pub sources: usize,
     pub citations: usize,
     pub photos: usize,
+    pub links: usize,
     /// Folder the photos were copied into, when photos were included and there were any.
     pub media_folder: Option<String>,
 }
@@ -246,16 +247,17 @@ impl Exporter<'_> {
 
     fn people(&mut self) -> AppResult<()> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, given_names, surname, maiden_name, nickname, sex, notes, research_notes, profile_media_id
+            "SELECT id, given_names, surname, maiden_name, nickname, sex, notes, research_notes, profile_media_id, title
              FROM person WHERE deleted_at IS NULL ORDER BY id",
         )?;
-        let rows: Vec<(i64, String, String, String, String, String, String, String, Option<i64>)> = stmt
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)))?
+        let rows: Vec<(i64, String, String, String, String, String, String, String, Option<i64>, String)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?)))?
             .collect::<Result<_, _>>()?;
-        for (id, given, surname, maiden, nick, sex, notes, research, profile) in rows {
+        for (id, given, surname, maiden, nick, sex, notes, research, profile, title) in rows {
             self.w.record(&format!("I{id}"), "INDI");
             let name_line = format!("{} /{}/", given.trim(), surname.trim()).trim().to_string();
             self.w.raw(1, "NAME", &name_line.replace('@', "@@"));
+            if !title.trim().is_empty() { self.w.raw(2, "NPFX", title.trim()); }
             if !given.trim().is_empty() { self.w.raw(2, "GIVN", given.trim()); }
             if !surname.trim().is_empty() { self.w.raw(2, "SURN", surname.trim()); }
             if !nick.trim().is_empty() { self.w.raw(2, "NICK", nick.trim()); }
@@ -293,6 +295,13 @@ impl Exporter<'_> {
             }
             if !research.trim().is_empty() {
                 text_block(&mut self.w, 1, "_RESEARCH", &research);
+            }
+            for l in crate::db::links::list_for(self.conn, id)? {
+                self.w.raw(1, "_LINK", &l.url);
+                if !l.label.trim().is_empty() {
+                    self.w.raw(2, "_LABEL", l.label.trim());
+                }
+                self.report.links += 1;
             }
             for c in sources::for_owner(self.conn, "person", id)? {
                 self.citation(1, &c);
@@ -536,7 +545,7 @@ mod tests {
         std::fs::write(dir.join("john.png"), crate::media::test_png(300, 200)).unwrap();
 
         let ged = "0 HEAD\n1 CHAR UTF-8\n\
-0 @I1@ INDI\n1 NAME John Henry /Smith/\n2 NICK Jack\n1 SEX M\n1 BIRT\n2 DATE 12 MAR 1890\n2 PLAC Boston, MA\n2 SOUR @S1@\n3 PAGE sheet 4\n3 QUAY 3\n3 DATA\n4 TEXT John, age 10\n1 DEAT\n2 DATE ABT 1960\n1 OCCU Carpenter\n2 DATE BET 1910 AND 1920\n1 EVEN Gold watch\n2 TYPE Retirement\n2 DATE 1955\n1 NOTE He built boats.\n2 CONT Loved the sea.\n1 _RESEARCH Find the 1920 census\n1 OBJE\n2 FILE john.png\n2 TITL Young John\n2 _DATE 1900\n1 FAMS @F1@\n\
+0 @I1@ INDI\n1 NAME John Henry /Smith/\n2 NICK Jack\n2 NPFX Capt\n1 SEX M\n1 _FGRAVE 777\n1 BIRT\n2 DATE 12 MAR 1890\n2 PLAC Boston, MA\n2 SOUR @S1@\n3 PAGE sheet 4\n3 QUAY 3\n3 DATA\n4 TEXT John, age 10\n1 DEAT\n2 DATE ABT 1960\n1 OCCU Carpenter\n2 DATE BET 1910 AND 1920\n1 EVEN Gold watch\n2 TYPE Retirement\n2 DATE 1955\n1 NOTE He built boats.\n2 CONT Loved the sea.\n1 _RESEARCH Find the 1920 census\n1 OBJE\n2 FILE john.png\n2 TITL Young John\n2 _DATE 1900\n1 FAMS @F1@\n\
 0 @I2@ INDI\n1 NAME Mary /Jones/\n2 TYPE maiden\n1 NAME Mary /Smith/\n1 SEX F\n1 BIRT\n2 DATE 1892\n1 FAMS @F1@\n\
 0 @I3@ INDI\n1 NAME Anne /Smith/\n1 SEX F\n1 BIRT\n2 DATE 3 JUN 1915\n1 FAMC @F1@\n2 PEDI adopted\n\
 0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n1 CHIL @I3@\n1 MARR\n2 DATE 5 MAY 1912\n2 PLAC Salem, MA\n2 SOUR @S1@\n1 NOTE Married in the rain\n\
@@ -571,6 +580,10 @@ mod tests {
         assert_eq!(jp.nickname, "Jack");
         assert_eq!(jp.notes, "He built boats.\nLoved the sea.");
         assert_eq!(jp.research_notes, "Find the 1920 census");
+        assert_eq!(jp.title, "Capt");
+        assert!(text.contains("1 _LINK https://www.findagrave.com/memorial/777\r\n2 _LABEL Find a Grave"));
+        let links = crate::db::links::list_for(&b.conn, john.id).unwrap();
+        assert_eq!((links.len(), links[0].kind.as_str(), links[0].label.as_str()), (1, "findagrave", "Find a Grave"));
         assert!(!jp.is_living);
         let ev = events::list(&b.conn, "person", john.id).unwrap();
         let birth = ev.iter().find(|e| e.kind == "birth").unwrap();

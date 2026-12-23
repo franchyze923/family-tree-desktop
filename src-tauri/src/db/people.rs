@@ -34,6 +34,7 @@ fn summary_from_row(r: &Row) -> rusqlite::Result<PersonSummary> {
 fn person_from_row(r: &Row) -> rusqlite::Result<Person> {
     Ok(Person {
         id: r.get("id")?,
+        title: r.get("title")?,
         given_names: r.get("given_names")?,
         surname: r.get("surname")?,
         maiden_name: r.get("maiden_name")?,
@@ -89,8 +90,8 @@ pub fn create(conn: &Connection, input: &PersonInput) -> AppResult<i64> {
     validate(input)?;
     let ts = now();
     conn.execute(
-        "INSERT INTO person (given_names, surname, maiden_name, nickname, sex, is_living, notes, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
+        "INSERT INTO person (given_names, surname, maiden_name, nickname, sex, is_living, notes, created_at, updated_at, title)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9)",
         params![
             input.given_names.trim(),
             input.surname.trim(),
@@ -99,7 +100,8 @@ pub fn create(conn: &Connection, input: &PersonInput) -> AppResult<i64> {
             input.sex,
             input.is_living as i64,
             input.notes,
-            ts
+            ts,
+            input.title.trim()
         ],
     )?;
     Ok(conn.last_insert_rowid())
@@ -108,7 +110,7 @@ pub fn create(conn: &Connection, input: &PersonInput) -> AppResult<i64> {
 pub fn update(conn: &Connection, id: i64, input: &PersonInput) -> AppResult<()> {
     validate(input)?;
     let changed = conn.execute(
-        "UPDATE person SET given_names=?1, surname=?2, maiden_name=?3, nickname=?4, sex=?5, is_living=?6, notes=?7, updated_at=?8
+        "UPDATE person SET given_names=?1, surname=?2, maiden_name=?3, nickname=?4, sex=?5, is_living=?6, notes=?7, updated_at=?8, title=?10
          WHERE id = ?9 AND deleted_at IS NULL",
         params![
             input.given_names.trim(),
@@ -119,7 +121,8 @@ pub fn update(conn: &Connection, id: i64, input: &PersonInput) -> AppResult<()> 
             input.is_living as i64,
             input.notes,
             now(),
-            id
+            id,
+            input.title.trim()
         ],
     )?;
     if changed == 0 {

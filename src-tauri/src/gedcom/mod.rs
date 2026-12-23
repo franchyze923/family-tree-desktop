@@ -13,7 +13,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use crate::db::sources::{self, CitationInput, SourceInput};
-use crate::db::{events, families, media, missing_photos, people, Database};
+use crate::db::{events, families, links, media, missing_photos, people, Database};
 use crate::error::{AppError, AppResult};
 use crate::models::{EventInput, PersonInput};
 use parser::Node;
@@ -51,6 +51,9 @@ pub struct ImportReport {
     pub sources: usize,
     #[serde(default)]
     pub citations: usize,
+    /// Web links such as Find a Grave memorials and FamilySearch profiles.
+    #[serde(default)]
+    pub links: usize,
     pub warnings: Vec<String>,
 }
 
@@ -642,6 +645,51 @@ impl<'a> Importer<'a> {
         parts.join("\n\n")
     }
 
+    /// Web links anywhere under the person: Legacy's Find a Grave and FamilySearch tags,
+    /// our own _LINK, and generic URL-ish tags. IDs without an address get one built.
+    fn links_for(&mut self, person_id: i64, r: &Node) {
+        let mut found: Vec<(String, String)> = Vec::new();
+        let mut fs_id = String::new();
+        let mut fg_id = String::new();
+        fn walk(n: &Node, found: &mut Vec<(String, String)>, fs_id: &mut String, fg_id: &mut String) {
+            for c in &n.children {
+                let v = c.value.trim();
+                match c.tag.as_str() {
+                    "_LINK" | "_FGLINK" | "_FSLINK" | "_URL" | "_WEB" | "_WEBTAG" | "WWW" | "URL" | "_LINKS" => {
+                        let url = if v.is_empty() { c.value_of("URL").trim().to_string() } else { v.to_string() };
+                        if url.to_ascii_lowercase().starts_with("http") || url.to_ascii_lowercase().starts_with("www.") {
+                            let label = {
+                                let l = c.value_of("_LABEL").trim();
+                                if l.is_empty() { c.value_of("TITL").trim() } else { l }
+                            };
+                            found.push((url, label.to_string()));
+                        }
+                    }
+                    "_FSFTID" | "_FSID" if !v.is_empty() => *fs_id = v.to_string(),
+                    "_FGRAVE" | "_FGID" if !v.is_empty() && v.chars().all(|ch| ch.is_ascii_digit()) => *fg_id = v.to_string(),
+                    _ => {}
+                }
+                if v.to_ascii_lowercase().starts_with("http") && c.tag.starts_with('_') && !matches!(c.tag.as_str(), "_LINK" | "_FGLINK" | "_FSLINK" | "_URL" | "_WEB" | "_WEBTAG" | "_LINKS") {
+                    found.push((v.to_string(), String::new()));
+                }
+                walk(c, found, fs_id, fg_id);
+            }
+        }
+        walk(r, &mut found, &mut fs_id, &mut fg_id);
+        if !fs_id.is_empty() && !found.iter().any(|(u, _)| u.contains("familysearch.org")) {
+            found.push((format!("https://www.familysearch.org/tree/person/details/{fs_id}"), "FamilySearch".into()));
+        }
+        if !fg_id.is_empty() && !found.iter().any(|(u, _)| u.contains("findagrave.com")) {
+            found.push((format!("https://www.findagrave.com/memorial/{fg_id}"), "Find a Grave".into()));
+        }
+        for (url, label) in found {
+            match links::add(self.conn, person_id, &url, &label) {
+                Ok(_) => self.report.links += 1,
+                Err(e) => self.warn(format!("Skipped a web link ({url}): {e}")),
+            }
+        }
+    }
+
     /// A level-0 SOUR record: the description of a book, census, certificate, website.
     fn source(&mut self, r: &Node) -> AppResult<()> {
         let Some(xref) = r.xref.clone() else { return Ok(()) };
@@ -748,6 +796,13 @@ impl<'a> Importer<'a> {
             }
         }
         let nickname = names.iter().map(|n| n.value_of("NICK").trim()).find(|v| !v.is_empty()).unwrap_or("").to_string();
+        // NPFX is the standard name prefix; Legacy and others also write TITL under NAME.
+        let title = primary
+            .map(|n| {
+                let t = n.value_of("NPFX").trim();
+                if t.is_empty() { n.value_of("TITL").trim().to_string() } else { t.to_string() }
+            })
+            .unwrap_or_default();
         let sex = match r.value_of("SEX").trim().to_ascii_uppercase().chars().next() {
             Some('M') => "male",
             Some('F') => "female",
@@ -777,6 +832,7 @@ impl<'a> Importer<'a> {
         let input = PersonInput {
             given_names: if given.is_empty() && surname.is_empty() { format!("Unknown ({xref})") } else { given },
             surname,
+            title,
             maiden_name: maiden,
             nickname,
             sex: sex.into(),
@@ -795,6 +851,7 @@ impl<'a> Importer<'a> {
         if !research.is_empty() {
             people::update_research_notes(self.conn, id, research)?;
         }
+        self.links_for(id, r);
 
         for child in &r.children {
             if let Some((kind, label)) = person_event_kind(child) {
@@ -1115,7 +1172,7 @@ mod tests {
     use crate::db::test_db;
 
     const SAMPLE: &str = "0 HEAD\n1 SOUR FTM\n1 CHAR UTF-8\n\
-0 @I1@ INDI\n1 NAME John Henry /Smith/ Jr\n2 NICK Jack\n1 SEX M\n1 BIRT\n2 DATE 12 MAR 1890\n2 PLAC Boston, MA\n2 SOUR @S1@\n3 PAGE sheet 4\n3 QUAY 3\n3 DATA\n4 TEXT John, age 10\n1 SOUR Family bible\n1 DEAT\n2 DATE ABT 1960\n1 OCCU Carpenter\n2 DATE BET 1910 AND 1920\n1 NOTE @N1@\n1 FAMS @F1@\n\
+0 @I1@ INDI\n1 NAME John Henry /Smith/ Jr\n2 NICK Jack\n2 TITL Dr\n1 SEX M\n1 _FGRAVE 12345\n1 _FSFTID KWC1-ABC\n1 _FSLINK https://www.familysearch.org/tree/person/details/KWC1-ABC\n1 BIRT\n2 DATE 12 MAR 1890\n2 PLAC Boston, MA\n2 SOUR @S1@\n3 PAGE sheet 4\n3 QUAY 3\n3 DATA\n4 TEXT John, age 10\n1 SOUR Family bible\n1 DEAT\n2 DATE ABT 1960\n1 OCCU Carpenter\n2 DATE BET 1910 AND 1920\n1 NOTE @N1@\n1 FAMS @F1@\n\
 0 @I2@ INDI\n1 NAME Mary /Jones/\n2 TYPE maiden\n1 NAME Mary /Smith/\n1 SEX F\n1 BIRT\n2 DATE 1892\n1 FAMS @F1@\n\
 0 @I3@ INDI\n1 NAME Anne /Smith/\n1 SEX F\n1 BIRT\n2 DATE 3 JUN 1915\n1 FAMC @F1@\n2 PEDI adopted\n1 NOTE Inline note line one\n2 CONT line two\n\
 0 @I4@ INDI\n1 NAME Bob /Smith/\n1 SEX M\n1 FAMC @F1@\n1 EVEN\n2 TYPE Retirement party\n2 DATE 1980\n\
@@ -1130,6 +1187,11 @@ mod tests {
         assert_eq!(report.people, 4);
         assert_eq!(report.families, 1);
         assert_eq!(report.sources, 2, "the SOUR record plus the inline 'Family bible'");
+        assert_eq!(report.links, 2, "Find a Grave built from the id, FamilySearch from the link (the id is not repeated)");
+        let john_full = people::get(&db.conn, people::list(&db.conn, "John").unwrap()[0].id).unwrap();
+        assert_eq!(john_full.title, "Dr");
+        let john_links = links::list_for(&db.conn, john_full.id).unwrap();
+        assert_eq!(john_links.iter().map(|l| l.url.as_str()).collect::<Vec<_>>(), vec!["https://www.familysearch.org/tree/person/details/KWC1-ABC", "https://www.findagrave.com/memorial/12345"]);
         assert_eq!(report.citations, 2);
         let john_id = people::list(&db.conn, "John").unwrap()[0].id;
         let cites = sources::for_person(&db.conn, john_id).unwrap();

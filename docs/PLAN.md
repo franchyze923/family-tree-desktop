@@ -150,8 +150,14 @@ and response. Undo is implemented in Rust as an inverse-operation stack.
   spot). GEDCOM 5.5.1 export (`gedcom/export.rs`) with photos copied to "<name> media",
   `_RESEARCH` for research notes, round-trip test. Importer now keeps photo captions and
   dates and prefers the non-maiden NAME as primary.
-- **Next:** proper undo stack, installers (local builds + GitHub release), in-app updater,
-  Windows pass, remaining Legacy extras (Find a Grave links, FamilySearch IDs, name titles).
+- **Done (2026-12-23, evening):** Legacy extras. Schema v7 adds person.title and a
+  person_link table. Importer reads NPFX/TITL under NAME as the title, and web links from
+  _FGLINK/_FSLINK/_LINK/WWW-style tags anywhere under the person, building Find a Grave
+  and FamilySearch addresses from bare _FGRAVE/_FSFTID ids. Links show as chips under the
+  name, open in the browser via the opener plugin, can be added and removed. Export writes
+  NPFX and _LINK/_LABEL; round-trip test covers both.
+- **Next:** installers (local builds + GitHub release), in-app updater, Windows pass,
+  proper undo stack.
 
 ## Open items
 

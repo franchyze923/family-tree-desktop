@@ -66,6 +66,7 @@ export function GedcomExporter({ treeName, className, label, onError }: {
               <tr><th>Facts</th><td>{stage.report.events}</td></tr>
               <tr><th>Notes</th><td>{stage.report.notes}</td></tr>
               <tr><th>Sources</th><td>{stage.report.sources} sources, cited {stage.report.citations} {stage.report.citations === 1 ? "time" : "times"}</td></tr>
+              {stage.report.links > 0 && <tr><th>Web links</th><td>{stage.report.links}</td></tr>}
               <tr><th>Photos</th><td>{photos ? (stage.report.photos === 0 ? "none to copy" : <>{stage.report.photos} copied to <span className="path">{stage.report.media_folder}</span></>) : "left out"}</td></tr>
             </tbody></table>
             {photos && stage.report.photos > 0 && <p className="muted">When you move or send the .ged file, send the photo folder with it.</p>}

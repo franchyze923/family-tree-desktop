@@ -158,6 +158,19 @@ pub const MIGRATIONS: &[&str] = &[
     CREATE INDEX idx_citation_owner ON citation(owner_type, owner_id);
     CREATE INDEX idx_citation_source ON citation(source_id);
     "#,
+    // v7: a title before the name (Dr, Rev, Capt) and web links (Find a Grave, FamilySearch)
+    r#"
+    ALTER TABLE person ADD COLUMN title TEXT NOT NULL DEFAULT '';
+    CREATE TABLE person_link (
+        id          INTEGER PRIMARY KEY,
+        person_id   INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+        kind        TEXT NOT NULL DEFAULT 'web',
+        label       TEXT NOT NULL DEFAULT '',
+        url         TEXT NOT NULL,
+        created_at  TEXT NOT NULL
+    );
+    CREATE INDEX idx_person_link ON person_link(person_id);
+    "#,
 ];
 
 pub const CURRENT_VERSION: i32 = MIGRATIONS.len() as i32;

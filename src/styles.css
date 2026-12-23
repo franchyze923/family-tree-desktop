@@ -420,3 +420,15 @@ dialog.wide { width: min(70rem, 94vw); }
 .check-row { display: flex; gap: 0.6rem; align-items: flex-start; margin-top: 0.75rem; cursor: pointer; }
 .check-row input { width: 1.3rem; height: 1.3rem; margin-top: 0.2rem; flex-shrink: 0; }
 .export-report .path { word-break: break-all; font-weight: 600; }
+
+/* Web links under the name */
+.person-head h1 .title { font-weight: 400; color: var(--muted); }
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.45rem; }
+.link-chip { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); overflow: hidden; font-size: 0.9rem; }
+.link-open { display: inline-flex; align-items: center; gap: 0.4rem; border: none; background: none; padding: 0.2rem 0.4rem 0.2rem 0.6rem; cursor: pointer; color: var(--accent-dark); font-weight: 600; }
+.link-open .host { font-weight: 400; font-size: 0.8rem; }
+.link-open:hover, .link-open:focus-visible { background: var(--accent-soft); text-decoration: underline; outline: none; }
+.link-chip.findagrave .ico { color: var(--bark); }
+.link-chip.familysearch .ico { color: #2d6a4f; }
+.link-x { border: none; border-left: 1px solid var(--line); background: none; padding: 0 0.45rem; cursor: pointer; color: var(--muted); display: inline-flex; align-items: center; }
+.link-x:hover, .link-x:focus-visible { background: #f3dcdc; color: var(--danger); outline: none; }

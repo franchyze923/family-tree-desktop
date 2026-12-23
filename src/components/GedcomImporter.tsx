@@ -394,6 +394,9 @@ function reportText(r: ImportReport): string {
     for (const p of r.photos_found) lines.push(`${p.person}\t${p.file}${p.reason ? `\t${p.reason}` : ""}`);
     lines.push("");
   }
+  if (r.links) {
+    lines.push(`Web links (Find a Grave, FamilySearch and the like): ${r.links}`, "");
+  }
   if (r.sources || r.citations) {
     lines.push(`Sources: ${r.sources} source(s) and ${r.citations} citation(s) (where facts came from) imported.`, "");
   } else if (r.sources_skipped) {
@@ -438,6 +441,7 @@ function ReportBody({ report }: { report: ImportReport }) {
             {report.photos_deduplicated > 0 && <div className="muted">{report.photos_deduplicated} of those were the same picture as one already in the tree, so they were linked rather than stored again.</div>}
           </td></tr>
           {(report.sources > 0 || report.citations > 0) && <tr><th>Sources</th><td>{report.sources} source{report.sources === 1 ? "" : "s"}, cited {report.citations} {report.citations === 1 ? "time" : "times"}<div className="muted">Where facts came from. Shown under each fact on a person's page and on the Sources screen.</div></td></tr>}
+          {report.links > 0 && <tr><th>Web links</th><td>{report.links}<div className="muted">Find a Grave memorials, FamilySearch profiles and other pages, shown under the name on each person's page.</div></td></tr>}
           {report.sources === 0 && report.citations === 0 && report.sources_skipped > 0 && <tr><th>Sources</th><td>{report.sources_skipped} source record{report.sources_skipped === 1 ? "" : "s"} not imported<div className="muted">This import ran before the app could read sources. Import the file again to bring them in.</div></td></tr>}
         </tbody>
       </table>

@@ -10,6 +10,7 @@ import { FactDialog } from "../components/FactDialog";
 import { AvatarButton, MissingPhotoList, PhotoSection, pickProfilePhoto } from "../components/Photos";
 import { Icon } from "../components/Icons";
 import { CitationList } from "../components/Sources";
+import { LinkList } from "../components/Links";
 
 type Picker =
   | { kind: "parent"; role: "father" | "mother" }
@@ -111,7 +112,7 @@ export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onDeleted, 
 
   const startEdit = () => {
     setDraft({
-      given_names: person.given_names, surname: person.surname, maiden_name: person.maiden_name, nickname: person.nickname,
+      given_names: person.given_names, surname: person.surname, title: person.title, maiden_name: person.maiden_name, nickname: person.nickname,
       sex: person.sex, is_living: person.is_living, notes: person.notes,
       birth_date: birth?.date_text ?? "", birth_place: birth?.place ?? "",
       death_date: death?.date_text ?? "", death_place: death?.place ?? "",
@@ -182,12 +183,13 @@ export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onDeleted, 
       <div className="person-head">
         <AvatarButton person={person} size="lg" busy={uploading} onClick={uploadProfilePhoto} />
         <div>
-          <h1>{name}{person.nickname ? <span className="sub"> “{person.nickname}”</span> : null}</h1>
+          <h1>{person.title ? <span className="title">{person.title} </span> : null}{name}{person.nickname ? <span className="sub"> “{person.nickname}”</span> : null}</h1>
           <div className="sub">
             {person.maiden_name && <>née {person.maiden_name} · </>}
             {birth?.date_display ? `Born ${birth.date_display}` : ""}{birth?.place ? `, ${birth.place}` : ""}
             {death ? <> · Died {death.date_display}{death.place ? `, ${death.place}` : ""}</> : person.is_living ? " · Living" : ""}
           </div>
+          <LinkList personId={id} items={detail.links} onDetail={(d) => { setDetail(d); onChanged(); }} onError={onError} />
         </div>
         <div className="actions">
           <button className="btn" onClick={() => onShowTree(id)}><Icon name="tree" /> Show in tree</button>

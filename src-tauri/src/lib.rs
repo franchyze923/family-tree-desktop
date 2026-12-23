@@ -55,6 +55,8 @@ pub fn run() {
             commands::restore_media,
             commands::set_profile_photo,
             commands::export_media,
+            commands::add_link,
+            commands::delete_link,
             commands::list_sources,
             commands::get_source,
             commands::create_source,

@@ -29,7 +29,9 @@ See [docs/PLAN.md](docs/PLAN.md) for the decisions, scope and data model.
   and not found that can be saved as text and reopened later. Photos not found are
   remembered; "Look for them…" on the People list tries another folder, any number of times.
   Sources and citations come across too (SOUR records, inline sources, PAGE, QUAY,
-  quoted text), as do photo captions and dates.
+  quoted text), as do photo captions and dates, name titles (Dr, Rev) and web links such
+  as Find a Grave memorials and FamilySearch profiles, which open in the browser from the
+  person's page.
 - **Sources and citations**: every fact, marriage or person can cite a source (a census,
   certificate, letter, website) with where in it, what it says and how reliable it is.
   The Sources screen lists every source, how often it is cited and by whom, and a new

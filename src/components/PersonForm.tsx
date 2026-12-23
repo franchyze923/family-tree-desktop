@@ -40,6 +40,10 @@ export function PersonForm({ value, onChange, autoFocus }: { value: NewPerson; o
         <input id="nick" value={value.nickname} onChange={(e) => set("nickname", e.target.value)} />
       </div>
       <div className="field">
+        <label htmlFor="title">Title <span className="muted">(Dr, Rev, Capt…)</span></label>
+        <input id="title" value={value.title} onChange={(e) => set("title", e.target.value)} />
+      </div>
+      <div className="field">
         <label>Sex</label>
         <div className="radio-row" role="radiogroup">
           {(["male", "female", "unknown"] as Sex[]).map((s) => (

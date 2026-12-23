@@ -1,5 +1,6 @@
 pub mod events;
 pub mod families;
+pub mod links;
 pub mod media;
 pub mod missing_photos;
 pub mod people;

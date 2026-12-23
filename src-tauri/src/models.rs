@@ -5,6 +5,8 @@ use crate::dates::DateQualifier;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Person {
     pub id: i64,
+    /// Goes before the name: Dr, Rev, Capt, Sir.
+    pub title: String,
     pub given_names: String,
     pub surname: String,
     pub maiden_name: String,
@@ -22,6 +24,8 @@ pub struct Person {
 pub struct PersonInput {
     pub given_names: String,
     pub surname: String,
+    #[serde(default)]
+    pub title: String,
     #[serde(default)]
     pub maiden_name: String,
     #[serde(default)]
@@ -46,6 +50,7 @@ impl Default for PersonInput {
         PersonInput {
             given_names: String::new(),
             surname: String::new(),
+            title: String::new(),
             maiden_name: String::new(),
             nickname: String::new(),
             sex: default_sex(),
@@ -135,6 +140,9 @@ pub struct PersonDetail {
     /// Where the facts on this page came from: citations for the person, their facts and their marriages.
     #[serde(default)]
     pub citations: Vec<crate::db::sources::Citation>,
+    /// Web pages about this person: Find a Grave, FamilySearch, anything else.
+    #[serde(default)]
+    pub links: Vec<crate::db::links::Link>,
 }
 
 // ---------- research ("to find out") ----------

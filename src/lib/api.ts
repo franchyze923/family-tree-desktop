@@ -40,6 +40,7 @@ export interface PersonSummary {
 
 export interface Person {
   id: number;
+  title: string;
   given_names: string;
   surname: string;
   maiden_name: string;
@@ -102,7 +103,13 @@ export interface PersonDetail {
   research: PersonResearch;
   missing_photos: MissingPhoto[];
   citations: Citation[];
+  links: Link[];
 }
+export interface Link { id: number; person_id: number; kind: "findagrave" | "familysearch" | "web"; label: string; url: string }
+export const links = {
+  add: (personId: number, url: string, label: string) => invoke<PersonDetail>("add_link", { personId, url, label }),
+  remove: (id: number) => invoke<PersonDetail>("delete_link", { id }),
+};
 
 export interface Source { id: number; title: string; author: string; publication: string; repository: string; notes: string; citation_count: number }
 export interface SourceInput { title: string; author: string; publication: string; repository: string; notes: string }
@@ -114,7 +121,7 @@ export interface CitationInput { source_id: number; page?: string; quality?: num
 export interface SourceUse { citation_id: number; person_id: number | null; person_name: string; what: string; page: string }
 export interface SourceDetail { source: Source; uses: SourceUse[] }
 export interface ExportReport {
-  path: string; people: number; families: number; events: number; notes: number; sources: number; citations: number; photos: number; media_folder: string | null;
+  path: string; people: number; families: number; events: number; notes: number; sources: number; citations: number; photos: number; links: number; media_folder: string | null;
 }
 
 export const sources = {
@@ -149,6 +156,7 @@ export const research = {
 export interface NewPerson {
   given_names: string;
   surname: string;
+  title: string;
   maiden_name: string;
   nickname: string;
   sex: Sex;
@@ -173,6 +181,7 @@ export interface ParsedDate {
 export const emptyNewPerson = (): NewPerson => ({
   given_names: "",
   surname: "",
+  title: "",
   maiden_name: "",
   nickname: "",
   sex: "unknown",
@@ -328,6 +337,7 @@ export interface ImportReport {
   sources_skipped: number;
   sources: number;
   citations: number;
+  links: number;
   warnings: string[];
 }
 export interface ImportProgress {

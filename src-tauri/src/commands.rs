@@ -138,6 +138,7 @@ fn detail(db: &Database, id: i64) -> AppResult<PersonDetail> {
         research: research::for_person(&db.conn, id)?,
         missing_photos: crate::db::missing_photos::list_for_person(&db.conn, id)?,
         citations: sources::for_person(&db.conn, id)?,
+        links: crate::db::links::list_for(&db.conn, id)?,
     })
 }
 
@@ -553,6 +554,24 @@ pub fn give_up_missing_photos(state: State<'_, AppState>) -> AppResult<()> {
             crate::db::missing_photos::dismiss(&db.conn, m.id)?;
         }
         Ok(())
+    })
+}
+
+// ---------- web links ----------
+
+#[tauri::command]
+pub fn add_link(state: State<'_, AppState>, person_id: i64, url: String, label: String) -> AppResult<PersonDetail> {
+    with_db(&state, |db| {
+        crate::db::links::add(&db.conn, person_id, &url, &label)?;
+        detail(db, person_id)
+    })
+}
+
+#[tauri::command]
+pub fn delete_link(state: State<'_, AppState>, id: i64) -> AppResult<PersonDetail> {
+    with_db(&state, |db| {
+        let person_id = crate::db::links::delete(&db.conn, id)?;
+        detail(db, person_id)
     })
 }
 

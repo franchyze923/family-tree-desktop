@@ -80,6 +80,15 @@ console.log('source options:', await page.$$eval('dialog[open] #c-source option'
 await clickText('dialog[open] .dialog-foot button', 'Cancel');
 await page.waitForFunction(() => !document.querySelector('dialog[open]'));
 await page.$eval('.person-head', e => e.scrollIntoView());
+// Web links under the name: add one, open it (goes to the opener plugin), see the typed kind
+await clickText('.links .cite-add', 'Add a web link'); await page.waitForSelector('dialog[open] #l-url');
+await type('l-url', 'www.findagrave.com/memorial/555');
+await clickText('dialog[open] .dialog-foot button', 'Add');
+await page.waitForSelector('.link-chip.findagrave');
+console.log('link chip:', await page.$eval('.link-chip', e => e.textContent));
+await page.click('.link-chip .link-open');
+console.log('opened in browser:', await page.evaluate(() => window.__MOCK_STATE__.opened));
+await shot('5b-links');
 
 // Click the big circle to set a profile photo directly
 await page.click('.avatar-btn'); await page.waitForSelector('.person-head .avatar.has-photo img');
