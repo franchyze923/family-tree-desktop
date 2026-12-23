@@ -5,6 +5,8 @@ import { Avatar, Dialog } from "../components/ui";
 
 const SURNAME_ANY = "";
 
+const PLACE_HELP = "Going to a records office, library or cemetery? Type the town and the list narrows to people who were born or died there, so you can see everything still missing for that place.";
+
 export function ResearchList({ onOpenPerson, onError }: {
   onOpenPerson: (id: number, gap?: Gap) => void;
   onError: (e: unknown) => void;
@@ -73,8 +75,10 @@ export function ResearchList({ onOpenPerson, onError }: {
             {surnames.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </label>
-        <label>Born or died in
-          <input value={place} onChange={(e) => setPlace(e.target.value)} placeholder="e.g. Boston" />
+        <label title={PLACE_HELP}>Place
+          <input value={place} onChange={(e) => setPlace(e.target.value)} placeholder="e.g. Boston, to plan a trip" title={PLACE_HELP} aria-describedby="place-help" />
+          <span className="help-dot" aria-hidden="true"><Icon name="help" size="1.05em" /></span>
+          <span id="place-help" className="sr-only">{PLACE_HELP}</span>
         </label>
       </div>
 
