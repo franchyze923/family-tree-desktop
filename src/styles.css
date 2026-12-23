@@ -471,7 +471,7 @@ dialog.wide { width: min(70rem, 94vw); }
 .family-couple { display: grid; grid-template-columns: minmax(0, 1fr) minmax(10rem, 14rem) minmax(0, 1fr); gap: 1rem; align-items: stretch; }
 .family-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.9rem 1.1rem 1rem; display: flex; flex-direction: column; gap: 0.8rem; min-height: 11rem; min-width: 0; border-top: 4px solid var(--unknown); container-type: inline-size; }
 /* Narrow card: portrait above the name so long names get the full width. */
-@container (max-width: 380px) {
+@container (max-width: 330px) {
   .family-person { flex-direction: column; gap: 0.5rem; }
   .family-person h2 { font-size: 1.25rem; }
 }
