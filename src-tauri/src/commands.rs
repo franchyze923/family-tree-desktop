@@ -30,7 +30,28 @@ fn with_db<T>(state: &State<'_, AppState>, f: impl FnOnce(&Database) -> AppResul
 }
 
 fn info(db: &Database) -> AppResult<TreeInfo> {
-    Ok(TreeInfo { path: db.path.to_string_lossy().to_string(), name: db.name(), people_count: db.people_count()? })
+    Ok(TreeInfo {
+        path: db.path.to_string_lossy().to_string(),
+        name: db.name(),
+        people_count: db.people_count()?,
+        home_person: db.home_person()?,
+        start_person: db.start_person()?,
+    })
+}
+
+/// Sets, or with None clears, the person the tree opens on.
+#[tauri::command]
+pub fn set_home_person(state: State<'_, AppState>, id: Option<i64>) -> AppResult<TreeInfo> {
+    with_db(&state, |db| {
+        db.set_setting("home_person", &id.map(|i| i.to_string()).unwrap_or_default())?;
+        info(db)
+    })
+}
+
+/// Remembers the last person looked at, so the tree reopens there when no home person is set.
+#[tauri::command]
+pub fn note_viewed(state: State<'_, AppState>, id: i64) -> AppResult<()> {
+    with_db(&state, |db| db.set_setting("last_viewed", &id.to_string()))
 }
 
 // ---------- app / files ----------

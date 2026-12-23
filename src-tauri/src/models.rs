@@ -193,6 +193,10 @@ pub struct TreeInfo {
     pub path: String,
     pub name: String,
     pub people_count: i64,
+    /// Chosen with "Make home person"; stored in the tree file so it travels with it.
+    pub home_person: Option<i64>,
+    /// Who the family view opens on when the tree is opened.
+    pub start_person: Option<i64>,
 }
 
 // ---------- photos ----------

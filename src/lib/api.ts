@@ -27,6 +27,10 @@ export interface TreeInfo {
   path: string;
   name: string;
   people_count: number;
+  /** Chosen with "Make home person"; the tree opens on them. */
+  home_person: number | null;
+  /** Who the family view opens on: home person, else last viewed, else someone with a family. */
+  start_person: number | null;
 }
 
 export interface PersonSummary {
@@ -200,6 +204,8 @@ export const emptyNewPerson = (): NewPerson => ({
 export const api = {
   appSettings: () => invoke<AppSettings>("app_settings"),
   appInfo: () => invoke<AppInfo>("app_info"),
+  setHomePerson: (id: number | null) => invoke<TreeInfo>("set_home_person", { id }),
+  noteViewed: (id: number) => invoke<void>("note_viewed", { id }),
   checkForUpdates: (force = false) => invoke<UpdateInfo | null>("check_for_updates", { force }),
   skipUpdate: (version: string) => invoke<AppSettings>("skip_update", { version }),
   setCheckUpdates: (enabled: boolean) => invoke<AppSettings>("set_check_updates", { enabled }),

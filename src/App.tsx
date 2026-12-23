@@ -23,6 +23,7 @@ export default function App() {
   const [history, setHistory] = useState<Screen[]>([]);
   const [guideOpen, setGuideOpen] = useState<false | "start" | "updates">(false);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
+  const [lastFocus, setLastFocus] = useState<number | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
@@ -35,9 +36,9 @@ export default function App() {
       setSettings(s);
       document.documentElement.style.fontSize = `${18 * s.text_zoom}px`;
       const current = await api.currentTree();
-      if (current) setTree(current);
+      if (current) enter(current);
       else if (s.last_opened) {
-        try { setTree(await api.openTree(s.last_opened)); } catch { /* fall through to Welcome */ }
+        try { enter(await api.openTree(s.last_opened)); } catch { /* fall through to Welcome */ }
       }
     }).catch(onError);
     api.appInfo().then(setAppInfo).catch(() => {});
@@ -54,15 +55,14 @@ export default function App() {
 
   const go = (next: Screen) => { setHistory((h) => [...h, screen]); setScreen(next); };
   const back = () => { const prev = history[history.length - 1]; if (!prev) return; setHistory((h) => h.slice(0, -1)); setScreen(prev); };
-  const openPerson = (id: number, gap?: Gap) => go({ name: "person", id, gap: gap ?? null });
-  const [lastFocus, setLastFocus] = useState<number | null>(null);
+  const openPerson = (id: number, gap?: Gap) => { setLastFocus(id); api.noteViewed(id).catch(() => {}); go({ name: "person", id, gap: gap ?? null }); };
   const showTree = (focusId: number | null) => {
     if (focusId != null) setLastFocus(focusId);
     go({ name: "tree", focusId: focusId ?? lastFocus });
   };
 
   const showFamily = (focusId: number | null) => {
-    const id = focusId ?? lastFocus;
+    const id = focusId ?? lastFocus ?? tree?.start_person ?? null;
     if (id == null) { go({ name: "people" }); return; }
     setLastFocus(id);
     go({ name: "family", focusId: id });
@@ -73,10 +73,16 @@ export default function App() {
     api.currentTree().then((t) => t && setTree(t)).catch(() => {});
   }, []);
 
-  const opened = async (t: TreeInfo) => {
+  /** A tree has just been opened: land on the family view of its start person, or the list when empty. */
+  const enter = (t: TreeInfo) => {
     setTree(t);
-    setScreen({ name: "people" });
     setHistory([]);
+    if (t.start_person != null) { setLastFocus(t.start_person); setScreen({ name: "family", focusId: t.start_person }); }
+    else setScreen({ name: "people" });
+  };
+
+  const opened = async (t: TreeInfo) => {
+    enter(t);
     setSettings(await api.appSettings());
   };
 
@@ -108,7 +114,7 @@ export default function App() {
           <span className="spacer" />
           <button className="btn back-btn" onClick={back} disabled={history.length === 0} aria-label="Back" title="Back to the previous screen"><Icon name="back" /><span className="label"> Back</span></button>
           <button className="btn" onClick={() => { setHistory([]); setScreen({ name: "people" }); }} aria-current={screen.name === "people"}><Icon name="people" /> People</button>
-          <button className="btn" onClick={() => showFamily(screen.name === "person" ? screen.id : screen.name === "tree" ? screen.focusId : null)} aria-current={screen.name === "family"} disabled={screen.name !== "person" && screen.name !== "tree" && lastFocus == null} title="One couple with their parents above and their children below"><Icon name="family" /> Family</button>
+          <button className="btn" onClick={() => showFamily(screen.name === "person" ? screen.id : screen.name === "tree" ? screen.focusId : screen.name === "family" ? (tree.home_person ?? tree.start_person) : null)} aria-current={screen.name === "family"} disabled={screen.name !== "person" && screen.name !== "tree" && lastFocus == null && tree.start_person == null} title={screen.name === "family" ? "Back to the home person's family" : "One couple with their parents above and their children below"}><Icon name="family" /> Family</button>
           <button className="btn" onClick={() => showTree(screen.name === "person" ? screen.id : screen.name === "family" ? screen.focusId : null)} aria-current={screen.name === "tree"}><Icon name="tree" /> Tree</button>
           <button className="btn" onClick={() => go({ name: "research" })} aria-current={screen.name === "research"}><Icon name="search" /> To find out</button>
           <button className="btn" onClick={() => go({ name: "sources" })} aria-current={screen.name === "sources"}><Icon name="book" /> Sources</button>
@@ -133,7 +139,8 @@ export default function App() {
           <FamilyView
             focusId={screen.focusId}
             refreshKey={refreshKey}
-            onFocusChange={(id) => { setLastFocus(id); go({ name: "family", focusId: id }); }}
+            homeId={tree.home_person}
+            onFocusChange={(id) => { setLastFocus(id); api.noteViewed(id).catch(() => {}); go({ name: "family", focusId: id }); }}
             onOpenPerson={openPerson}
             onShowTree={showTree}
             onChanged={refreshTree}
@@ -148,7 +155,7 @@ export default function App() {
             onError={onError}
           />
         ) : (
-          <PersonPage key={screen.id} id={screen.id} startGap={screen.gap} onOpenPerson={openPerson} onShowTree={showTree} onShowFamily={showFamily} onDeleted={personDeleted} onChanged={refreshTree} onError={onError} notify={notify} />
+          <PersonPage key={screen.id} id={screen.id} startGap={screen.gap} onOpenPerson={openPerson} onShowTree={showTree} onShowFamily={showFamily} isHome={tree.home_person === screen.id} onSetHome={async (id) => { try { setTree(await api.setHomePerson(id)); notify(id == null ? "This tree no longer has a home person." : "This tree will now open on this person's family."); } catch (e) { onError(e); } }} onDeleted={personDeleted} onChanged={refreshTree} onError={onError} notify={notify} />
         )}
       </div>
       <Toast toast={toast} onDismiss={() => setToast(null)} />

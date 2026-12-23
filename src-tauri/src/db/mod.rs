@@ -10,7 +10,7 @@ pub mod sources;
 
 use std::path::{Path, PathBuf};
 
-use rusqlite::{params, Connection, OpenFlags};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 
 use crate::error::{AppError, AppResult};
 
@@ -108,6 +108,31 @@ impl Database {
         Ok(self.conn.query_row("SELECT COUNT(*) FROM person WHERE deleted_at IS NULL", [], |r| r.get(0))?)
     }
 
+    fn living_person_id(&self, key: &str) -> AppResult<Option<i64>> {
+        let Some(v) = self.get_setting(key)? else { return Ok(None) };
+        let Ok(id) = v.trim().parse::<i64>() else { return Ok(None) };
+        let exists: bool = self.conn.query_row("SELECT 1 FROM person WHERE id = ?1 AND deleted_at IS NULL", [id], |_| Ok(true)).optional()?.unwrap_or(false);
+        Ok(exists.then_some(id))
+    }
+
+    /// The person the tree was told to open on, if still in the tree.
+    pub fn home_person(&self) -> AppResult<Option<i64>> {
+        self.living_person_id("home_person")
+    }
+
+    /// Who the family view opens on: the home person, else the last person looked at,
+    /// else the first person (by surname) who has a spouse or children, else anyone.
+    pub fn start_person(&self) -> AppResult<Option<i64>> {
+        if let Some(id) = self.home_person()? { return Ok(Some(id)); }
+        if let Some(id) = self.living_person_id("last_viewed")? { return Ok(Some(id)); }
+        let with_family: Option<i64> = self.conn.query_row(
+            "SELECT p.id FROM person p WHERE p.deleted_at IS NULL AND EXISTS (
+                SELECT 1 FROM family f WHERE f.deleted_at IS NULL AND (f.partner1_id = p.id OR f.partner2_id = p.id))
+             ORDER BY p.surname COLLATE NOCASE, p.given_names COLLATE NOCASE, p.id LIMIT 1", [], |r| r.get(0)).optional()?;
+        if with_family.is_some() { return Ok(with_family); }
+        Ok(self.conn.query_row("SELECT id FROM person WHERE deleted_at IS NULL ORDER BY surname COLLATE NOCASE, given_names COLLATE NOCASE, id LIMIT 1", [], |r| r.get(0)).optional()?)
+    }
+
     pub fn get_setting(&self, key: &str) -> AppResult<Option<String>> {
         use rusqlite::OptionalExtension;
         Ok(self.conn.query_row("SELECT value FROM setting WHERE key = ?1", [key], |r| r.get(0)).optional()?)
@@ -169,5 +194,32 @@ mod tests {
         Connection::open(&path).unwrap().execute_batch("CREATE TABLE t(x)").unwrap();
         assert!(Database::open(&path).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::*;
+    use crate::models::PersonInput;
+
+    #[test]
+    fn start_person_prefers_home_then_last_viewed_then_someone_with_a_family() {
+        let db = test_db();
+        assert_eq!(db.start_person().unwrap(), None, "empty tree");
+        let mk = |g: &str, sn: &str| people::create(&db.conn, &PersonInput { given_names: g.into(), surname: sn.into(), ..Default::default() }).unwrap();
+        let ann = mk("Ann", "Young");
+        let bob = mk("Bob", "Adams");
+        let cal = mk("Cal", "Baker");
+        assert_eq!(db.start_person().unwrap(), Some(bob), "nobody has a family: first by surname");
+        families::create(&db.conn, Some(cal), Some(ann)).unwrap();
+        assert_eq!(db.start_person().unwrap(), Some(cal), "first by surname with a spouse");
+        db.set_setting("last_viewed", &ann.to_string()).unwrap();
+        assert_eq!(db.start_person().unwrap(), Some(ann));
+        db.set_setting("home_person", &bob.to_string()).unwrap();
+        assert_eq!((db.home_person().unwrap(), db.start_person().unwrap()), (Some(bob), Some(bob)));
+        db.set_setting("home_person", "").unwrap();
+        assert_eq!(db.start_person().unwrap(), Some(ann), "cleared home falls back to last viewed");
+        db.set_setting("home_person", "99999").unwrap();
+        assert_eq!(db.home_person().unwrap(), None, "a removed person is ignored");
     }
 }

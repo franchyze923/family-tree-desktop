@@ -70,7 +70,7 @@
     return p;
   };
   const resolve = (ref) => ref.kind === 'existing' ? ref.id : createPerson(ref.person).id;
-  const treeInfo = () => state.tree && { ...state.tree, people_count: state.people.filter(p => !p.deleted).length };
+  const treeInfo = () => { if (!state.tree) return null; const alive = state.people.filter(p => !p.deleted); const home = alive.find(p => p.id === state.home) ? state.home : null; const withFamily = alive.find(p => state.families.some(f => f.p1 === p.id || f.p2 === p.id)); const last = alive.find(p => p.id === state.lastViewed); return { ...state.tree, people_count: alive.length, home_person: home, start_person: home ?? last?.id ?? withFamily?.id ?? alive[0]?.id ?? null }; };
   // 1x1 PNG (tan) so <img> elements have something real to render.
   const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADgQF/ZBqZ2gAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
   state.media = []; state.links = [];
@@ -97,6 +97,8 @@
     set_profile_photo: ({ personId, mediaId }) => (state.people.find(p => p.id === personId).profile_media_id = mediaId, null),
     export_media: () => null,
     app_settings: () => state.settings,
+    set_home_person: ({ id }) => { state.home = id; return treeInfo(); },
+    note_viewed: ({ id }) => { state.lastViewed = id; return null; },
     app_info: () => ({ version: '0.1.0', releases_page: 'https://example.test/releases' }),
     check_for_updates: ({ force }) => (!force && state.settings.skip_version === '0.2.0') ? null : { current: '0.1.0', latest: '0.2.0', page_url: 'https://example.test/releases/tag/v0.2.0', download_url: 'https://example.test/Family-Tree-0.2.0.dmg', notes: 'Search fixed.', published: '2026-12-24T10:00:00Z' },
     skip_update: ({ version }) => (state.settings.skip_version = version, state.settings),

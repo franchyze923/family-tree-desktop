@@ -489,3 +489,7 @@ dialog.wide { width: min(70rem, 94vw); }
 .family-child .tag { margin-left: 0.5rem; font-weight: 400; font-size: 0.8rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0.05rem 0.5rem; }
 .family-none { padding: 1rem 1.1rem; margin: 0; }
 @media (max-width: 900px) { .family-couple { grid-template-columns: 1fr; } }
+
+/* Home person */
+.home-tag { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: 0.6rem; vertical-align: middle; font-family: system-ui, sans-serif; font-size: 0.75rem; font-weight: 600; color: var(--accent-dark); background: var(--accent-soft); border-radius: 999px; padding: 0.1rem 0.55rem; }
+.btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-dark); }

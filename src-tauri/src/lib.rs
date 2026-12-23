@@ -22,6 +22,8 @@ pub fn run() {
             commands::recent_trees,
             commands::set_text_zoom,
             commands::app_info,
+            commands::set_home_person,
+            commands::note_viewed,
             commands::check_for_updates,
             commands::skip_update,
             commands::set_check_updates,

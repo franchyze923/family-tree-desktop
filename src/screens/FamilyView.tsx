@@ -9,8 +9,9 @@ import { PersonPicker, sexDefaultFor } from "../components/PersonPicker";
  * the marriage between them and their children listed below. Clicking a parent moves the
  * view up a generation; clicking a child moves it down to that child's own family.
  */
-export function FamilyView({ focusId, refreshKey, onFocusChange, onOpenPerson, onShowTree, onChanged, onError }: {
+export function FamilyView({ focusId, homeId, refreshKey, onFocusChange, onOpenPerson, onShowTree, onChanged, onError }: {
   focusId: number;
+  homeId: number | null;
   refreshKey: number;
   onFocusChange: (id: number) => void;
   onOpenPerson: (id: number) => void;
@@ -69,7 +70,7 @@ export function FamilyView({ focusId, refreshKey, onFocusChange, onOpenPerson, o
   return (
     <div className="family-screen">
       <div className="family-couple">
-        <Side who={left.p} detail={left.d} place={[birthPlace(left.d), deathPlace(left.d)]} onFocusChange={onFocusChange} onOpenPerson={onOpenPerson} onShowTree={onShowTree} isFocus={left.p.id === focusId} />
+        <Side who={left.p} detail={left.d} place={[birthPlace(left.d), deathPlace(left.d)]} onFocusChange={onFocusChange} onOpenPerson={onOpenPerson} onShowTree={onShowTree} isFocus={left.p.id === focusId} isHome={left.p.id === homeId} />
 
         <div className="family-middle">
           {family ? (
@@ -90,7 +91,7 @@ export function FamilyView({ focusId, refreshKey, onFocusChange, onOpenPerson, o
         </div>
 
         {right ? (
-          <Side who={right.p} detail={right.d} place={[birthPlace(right.d), deathPlace(right.d)]} onFocusChange={onFocusChange} onOpenPerson={onOpenPerson} onShowTree={onShowTree} isFocus={right.p.id === focusId} />
+          <Side who={right.p} detail={right.d} place={[birthPlace(right.d), deathPlace(right.d)]} onFocusChange={onFocusChange} onOpenPerson={onOpenPerson} onShowTree={onShowTree} isFocus={right.p.id === focusId} isHome={right.p.id === homeId} />
         ) : (
           <div className="family-card empty">
             <button className="btn" onClick={() => setPicker({ kind: "spouse" })}><Icon name="plus" /> Add spouse</button>
@@ -137,8 +138,8 @@ export function FamilyView({ focusId, refreshKey, onFocusChange, onOpenPerson, o
   );
 }
 
-function Side({ who, detail, place, isFocus, onFocusChange, onOpenPerson, onShowTree }: {
-  who: PersonSummary; detail: PersonDetail | null; place: [string, string]; isFocus: boolean;
+function Side({ who, detail, place, isFocus, isHome, onFocusChange, onOpenPerson, onShowTree }: {
+  who: PersonSummary; detail: PersonDetail | null; place: [string, string]; isFocus: boolean; isHome: boolean;
   onFocusChange: (id: number) => void; onOpenPerson: (id: number) => void; onShowTree: (id: number) => void;
 }) {
   const parents = (detail?.parent_families ?? []).flatMap((f) => [f.partner1, f.partner2]).filter((p): p is PersonSummary => !!p);
@@ -163,7 +164,7 @@ function Side({ who, detail, place, isFocus, onFocusChange, onOpenPerson, onShow
       <div className="family-person">
         <Avatar sex={who.sex} name={fullName(who)} mediaId={who.profile_media_id} size="lg" />
         <div>
-          <h2><button className="namelink" onClick={() => onOpenPerson(who.id)}>{fullName(who)}</button></h2>
+          <h2><button className="namelink" onClick={() => onOpenPerson(who.id)}>{fullName(who)}</button>{isHome ? <span className="home-tag" title="The tree opens on this person's family"><Icon name="home" size="0.9em" /> Home</span> : null}</h2>
           <div className="family-dates">
             <div>{who.birth_display ? <><span className="muted">Born</span> {who.birth_display}{place[0] ? <span className="muted">, {place[0]}</span> : null}</> : <span className="muted">Birth not recorded</span>}</div>
             {who.death_display || !who.is_living

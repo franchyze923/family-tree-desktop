@@ -169,6 +169,10 @@ and response. Undo is implemented in Rust as an inverse-operation stack.
   switcher for several marriages, children numbered below with dates; clicking a child
   moves the view down to their own family. Add spouse / Add child reuse PersonPicker.
   Toolbar "Family" button and one on the person page. Version pill in the corner.
+  Opening a tree lands on the family view of its start person: the home person (setting
+  `home_person` in the tree file, set with "Make home person" on the person page), else
+  the last person viewed (`last_viewed`, noted on every person/family visit), else the
+  first person by surname with a spouse or children. Empty trees still open on the list.
 - **Next:** Windows pass, proper undo stack, printing (pedigree chart, family group sheet).
 
 ## Open items

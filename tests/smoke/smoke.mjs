@@ -121,9 +121,14 @@ console.log('profile avatar shows photo:', !!(await page.$('.person-head .avatar
 console.log('caption shown:', await page.$eval('.photo-thumb .photo-caption', e => e.textContent));
 await shot('4c-person-with-photos');
 
+// Home person: set from the person page, shown as a tag in the family view
+await clickText('.person-head .btn', 'Make home person');
+await page.waitForFunction(() => [...document.querySelectorAll('.person-head .btn')].some(b => b.textContent.trim() === 'Home person'));
+console.log('home set, tree info:', await page.evaluate(() => window.__MOCK_STATE__.home));
 // Family view: John left, Elizabeth right, Robert below; click Robert to move down, click a parent to move up
 await clickText('.toolbar .btn', 'Family'); await page.waitForSelector('.family-couple');
 console.log('family cards:', await page.$$eval('.family-card h2', es => es.map(e => e.textContent)));
+console.log('home tag on:', await page.$$eval('.family-card h2 .home-tag', es => es.map(e => e.closest('h2').textContent)));
 console.log('family parents:', await page.$$eval('.family-parents', es => es.map(e => e.textContent.trim())));
 console.log('family children:', await page.$$eval('.family-child .child-name', es => es.map(e => e.textContent)));
 await shot('5a-family');
