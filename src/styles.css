@@ -442,6 +442,6 @@ dialog.wide { width: min(70rem, 94vw); }
 .update-settings .check { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
 
 /* Version in the corner */
-.version-tag { position: fixed; right: 0.7rem; bottom: 0.55rem; z-index: 5; border: 1px solid var(--line); border-radius: 999px; background: rgba(255, 252, 245, 0.92); color: var(--muted); font: inherit; font-size: 0.82rem; padding: 0.15rem 0.65rem; cursor: pointer; }
+.version-tag { position: fixed; right: 0.7rem; bottom: 0.55rem; z-index: 5; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 1.7rem; line-height: 1; border: 1px solid var(--line); border-radius: 999px; background: rgba(255, 252, 245, 0.92); color: var(--muted); font: inherit; font-size: 0.82rem; line-height: 1; padding: 0 0.7rem; cursor: pointer; }
 .version-tag:hover, .version-tag:focus-visible { color: var(--accent-dark); border-color: var(--accent); outline: none; }
 @media print { .version-tag, .update-banner { display: none; } }
