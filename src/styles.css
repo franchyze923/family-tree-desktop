@@ -457,13 +457,14 @@ dialog.wide { width: min(70rem, 94vw); }
 .family-screen { flex: 1; min-width: 0; overflow: auto; padding: 1rem 1.2rem 2.5rem; }
 .family-screen > * { max-width: 1100px; margin-left: auto; margin-right: auto; }
 .family-couple { display: grid; grid-template-columns: 1fr minmax(10rem, auto) 1fr; gap: 1rem; align-items: stretch; }
-.family-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.9rem 1.1rem 1rem; display: flex; flex-direction: column; gap: 0.75rem; min-height: 11rem; border-top: 4px solid var(--unknown); }
+.family-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.9rem 1.1rem 1rem; display: flex; flex-direction: column; gap: 0.8rem; min-height: 11rem; min-width: 0; border-top: 4px solid var(--unknown); }
 .family-card.male { border-top-color: var(--male); }
 .family-card.female { border-top-color: var(--female); }
 .family-card.focus { box-shadow: 0 0 0 2px var(--accent-soft); }
 .family-card.empty { align-items: center; justify-content: center; border-style: dashed; background: transparent; }
-.family-parents { min-height: 1.6rem; font-size: 0.95rem; line-height: 1.5; }
-.family-parents .parent { padding: 0; font-size: inherit; min-height: 0; display: inline-flex; gap: 0.2rem; align-items: center; }
+.family-parents { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.45rem; min-height: 2.2rem; padding-bottom: 0.6rem; border-bottom: 1px dashed var(--line); font-size: 0.95rem; line-height: 1.4; }
+.family-parents > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.45rem; }
+.family-parents .parent { padding: 0.1rem 0.2rem; margin: -0.1rem -0.2rem; font-size: inherit; min-height: 0; display: inline-flex; gap: 0.25rem; align-items: center; white-space: normal; text-align: left; line-height: 1.3; }
 .family-parents .up { transform: rotate(90deg); }
 .family-person { display: flex; gap: 0.9rem; align-items: center; }
 .family-person h2 { margin: 0 0 0.2rem; font-family: var(--serif); font-size: 1.45rem; line-height: 1.2; }
