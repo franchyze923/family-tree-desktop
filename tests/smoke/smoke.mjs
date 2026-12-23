@@ -261,7 +261,7 @@ await page.waitForSelector('.toast.error'); await shot('7-validation-toast');
 console.log('toast:', await page.$eval('.toast', e => e.textContent));
 await page.keyboard.press('Escape');
 // Zoom
-await clickText('.toolbar button', 'A+'); await clickText('.toolbar button', 'A+');
+await page.click('.toolbar button[aria-label="Larger text"]'); await page.click('.toolbar button[aria-label="Larger text"]');
 console.log('font-size after zoom:', await page.evaluate(() => document.documentElement.style.fontSize));
 await shot('8-zoomed-list');
 

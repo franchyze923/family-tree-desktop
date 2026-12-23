@@ -6,7 +6,7 @@ import type { SVGProps } from "react";
 
 type Name =
   | "people" | "tree" | "search" | "backup" | "back" | "help" | "plus" | "edit"
-  | "folder" | "camera" | "close" | "person" | "photo" | "file" | "import" | "check" | "print" | "book" | "export" | "link" | "family" | "home";
+  | "folder" | "camera" | "close" | "person" | "photo" | "file" | "import" | "check" | "print" | "book" | "export" | "link" | "family" | "home" | "zoom-in" | "zoom-out";
 
 const PATHS: Record<Name, React.ReactNode> = {
   people: (
@@ -100,6 +100,20 @@ const PATHS: Record<Name, React.ReactNode> = {
     <>
       <path d="M12 15V4M8 8l4-4 4 4" />
       <path d="M5 19.5h14" />
+    </>
+  ),
+  "zoom-in": (
+    <>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="M15.5 15.5 21 21" />
+      <path d="M10.5 7.8v5.4M7.8 10.5h5.4" />
+    </>
+  ),
+  "zoom-out": (
+    <>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="M15.5 15.5 21 21" />
+      <path d="M7.8 10.5h5.4" />
     </>
   ),
   home: (

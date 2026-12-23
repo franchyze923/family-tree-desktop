@@ -119,8 +119,8 @@ export default function App() {
           <button className="btn" onClick={() => go({ name: "research" })} aria-current={screen.name === "research"}><Icon name="search" /> To find out</button>
           <button className="btn" onClick={() => go({ name: "sources" })} aria-current={screen.name === "sources"}><Icon name="book" /> Sources</button>
           <button className="btn" onClick={backup} title="Save a dated copy of the tree file"><Icon name="backup" /><span className="label"> Back up</span></button>
-          <button className="btn" onClick={() => zoom(-0.1)} aria-label="Smaller text" disabled={settings.text_zoom <= 0.8}>A−</button>
-          <button className="btn" onClick={() => zoom(0.1)} aria-label="Larger text" disabled={settings.text_zoom >= 2}>A+</button>
+          <button className="btn round" onClick={() => zoom(-0.1)} aria-label="Smaller text" title="Make everything smaller" disabled={settings.text_zoom <= 0.8}><Icon name="zoom-out" size="1.3em" /></button>
+          <button className="btn round" onClick={() => zoom(0.1)} aria-label="Larger text" title="Make everything larger" disabled={settings.text_zoom >= 2}><Icon name="zoom-in" size="1.3em" /></button>
           <button className="btn round" onClick={() => setGuideOpen("start")} aria-label="Help" title="Help: how this program works"><Icon name="help" size="1.35em" /></button>
           <button className="btn" onClick={closeTree}>Close tree</button>
         </div>
