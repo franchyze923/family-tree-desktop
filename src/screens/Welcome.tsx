@@ -1,3 +1,4 @@
+import type { UpdateInfo } from "../lib/api";
 import { useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { api, AppSettings, RecentTree, TreeInfo } from "../lib/api";
@@ -8,11 +9,10 @@ import { Guide, guideSeen } from "../components/Guide";
 
 const FILTER = [{ name: "Family Tree", extensions: ["ftree"] }];
 
-export function Welcome({ settings, onOpened, onError }: {
+export function Welcome({ settings, onOpened, onError, onUpdateFound, notify }: {
   settings: AppSettings;
   onOpened: (t: TreeInfo) => void;
-  onError: (e: unknown) => void;
-}) {
+  onError: (e: unknown) => void; onUpdateFound: (u: UpdateInfo) => void; notify: (text: string) => void }) {
   const [guideOpen, setGuideOpen] = useState(() => !guideSeen());
   const [recent, setRecent] = useState<RecentTree[]>([]);
   useEffect(() => { api.recentTrees().then(setRecent).catch(() => setRecent([])); }, [settings.recent_files]);
@@ -62,7 +62,7 @@ export function Welcome({ settings, onOpened, onError }: {
             onError={onError}
           />
         </div>
-        <Guide open={guideOpen} onClose={() => setGuideOpen(false)} />
+        <Guide open={guideOpen} onClose={() => setGuideOpen(false)} onUpdateFound={onUpdateFound} notify={notify} />
         {recent.length > 0 && (
           <div className="recent">
             <h2>Recently opened</h2>

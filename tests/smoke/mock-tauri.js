@@ -1,7 +1,7 @@
 // Fake Tauri bridge so the UI can run in a plain browser for smoke tests.
 (() => {
   let nextId = 1;
-  const state = { tree: null, people: [], events: [], families: [], settings: { recent_files: ['/Users/test/Documents/Family Tree/Our Family.ftree', '/Users/test/Desktop/Old copy.ftree'], last_opened: null, text_zoom: 1.0 } };
+  const state = { tree: null, people: [], events: [], families: [], settings: { recent_files: ['/Users/test/Documents/Family Tree/Our Family.ftree', '/Users/test/Desktop/Old copy.ftree'], last_opened: null, text_zoom: 1.0, check_updates: true, skip_version: '' } };
   const now = () => new Date().toISOString();
   const summary = (p) => {
     const b = state.events.find(e => e.owner_type === 'person' && e.owner_id === p.id && e.kind === 'birth');
@@ -97,6 +97,10 @@
     set_profile_photo: ({ personId, mediaId }) => (state.people.find(p => p.id === personId).profile_media_id = mediaId, null),
     export_media: () => null,
     app_settings: () => state.settings,
+    app_info: () => ({ version: '0.1.0', releases_page: 'https://example.test/releases' }),
+    check_for_updates: ({ force }) => (!force && state.settings.skip_version === '0.2.0') ? null : { current: '0.1.0', latest: '0.2.0', page_url: 'https://example.test/releases/tag/v0.2.0', download_url: 'https://example.test/Family-Tree-0.2.0.dmg', notes: 'Search fixed.', published: '2026-12-24T10:00:00Z' },
+    skip_update: ({ version }) => (state.settings.skip_version = version, state.settings),
+    set_check_updates: ({ enabled }) => (state.settings.check_updates = enabled, state.settings),
     'plugin:opener|open_url': ({ url }) => { state.opened.push(url); return null; },
     add_link: ({ personId, url, label }) => { let u = url.trim(); if (!u) throw 'Please paste the web address.'; if (!u.includes('://')) u = 'https://' + u; if (!state.links.some(l => l.person_id === personId && l.url === u)) state.links.push({ id: nextId++, person_id: personId, kind: kindOf(u), label: label ?? '', url: u }); return detail(personId); },
     delete_link: ({ id }) => { const l = state.links.find(l => l.id === id); state.links = state.links.filter(x => x.id !== id); return detail(l.person_id); },

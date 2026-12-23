@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Dialog } from "./ui";
+import { UpdateInfo } from "../lib/api";
+import { UpdateSettings } from "./UpdateSettings";
 
 const SEEN_KEY = "familytree.guide.seen";
 
@@ -10,14 +12,15 @@ function markSeen() {
   try { localStorage.setItem(SEEN_KEY, "1"); } catch { /* private mode or similar */ }
 }
 
-type Page = { title: string; body: React.ReactNode };
+type Page = { title: string; body: React.ReactNode | ((ctx: GuideContext) => React.ReactNode) };
+type GuideContext = { onUpdateFound: (u: UpdateInfo) => void; notify: (text: string) => void };
 
 const PAGES: Page[] = [
   {
     title: "Welcome to Family Tree",
     body: (
       <>
-        <p>This program keeps your family history on this computer. It works without the internet and sends nothing anywhere.</p>
+        <p>This program keeps your family history on this computer. It works without the internet. The only thing it ever contacts is the program's own download page, once when it starts, to ask whether a newer version exists. Nothing about you or your family is sent, and you can turn even that off on the last page of this guide.</p>
         <p>There is <strong>no Save button</strong>. Every change is saved the moment you make it.</p>
         <p>This short guide explains the few things worth knowing. You can read it again any time from the <strong>Help</strong> button.</p>
       </>
@@ -75,10 +78,20 @@ const PAGES: Page[] = [
       </>
     ),
   },
+  {
+    title: "New versions",
+    body: (ctx) => (
+      <>
+        <p>Improvements come out now and then as new versions. When one exists, a strip appears at the top of the window with a <strong>Download</strong> button. Installing a new version over the old one never touches your family file.</p>
+        <UpdateSettings onUpdateFound={ctx.onUpdateFound} notify={ctx.notify} />
+      </>
+    ),
+  },
 ];
 
 /** The first-run guide. Shows itself once; `open` forces it (Help button). */
-export function Guide({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function Guide({ open, onClose, onUpdateFound, notify }: { open: boolean; onClose: () => void; onUpdateFound: (u: UpdateInfo) => void; notify: (text: string) => void }) {
+  const ctx: GuideContext = { onUpdateFound, notify };
   const [page, setPage] = useState(0);
   useEffect(() => { if (open) setPage(0); }, [open]);
   const last = page === PAGES.length - 1;
@@ -102,7 +115,7 @@ export function Guide({ open, onClose }: { open: boolean; onClose: () => void })
         </>
       }
     >
-      <div className="guide-body">{PAGES[page].body}</div>
+      <div className="guide-body">{typeof PAGES[page].body === "function" ? PAGES[page].body(ctx) : PAGES[page].body}</div>
     </Dialog>
   );
 }

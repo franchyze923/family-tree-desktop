@@ -29,6 +29,8 @@ chrono = { version = "0.4.46", features = ["serde"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp", "tiff", "bmp"] }
 # Pure-Rust HEIC (iPhone photo) decoder, so Windows does not need any system converter.
 heic-rs = "0.2"
+# Tiny HTTP client for the once-per-start "is there a newer version?" question to GitHub.
+ureq = { version = "2", features = ["json"] }
 
 
 # Image decoding and resizing are far too slow unoptimised, even in dev builds.

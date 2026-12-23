@@ -9,7 +9,11 @@ export interface AppSettings {
   recent_files: string[];
   last_opened: string | null;
   text_zoom: number;
+  check_updates: boolean;
+  skip_version: string;
 }
+export interface AppInfo { version: string; releases_page: string }
+export interface UpdateInfo { current: string; latest: string; page_url: string; download_url: string; notes: string; published: string }
 
 export interface RecentTree {
   path: string;
@@ -195,6 +199,10 @@ export const emptyNewPerson = (): NewPerson => ({
 
 export const api = {
   appSettings: () => invoke<AppSettings>("app_settings"),
+  appInfo: () => invoke<AppInfo>("app_info"),
+  checkForUpdates: (force = false) => invoke<UpdateInfo | null>("check_for_updates", { force }),
+  skipUpdate: (version: string) => invoke<AppSettings>("skip_update", { version }),
+  setCheckUpdates: (enabled: boolean) => invoke<AppSettings>("set_check_updates", { enabled }),
   recentTrees: () => invoke<RecentTree[]>("recent_trees"),
   setTextZoom: (zoom: number) => invoke<AppSettings>("set_text_zoom", { zoom }),
   defaultTreeDir: () => invoke<string>("default_tree_dir"),

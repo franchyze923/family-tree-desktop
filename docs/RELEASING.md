@@ -48,7 +48,15 @@ Without a Windows PC, a GitHub Actions job on a Windows runner can do this
 build. On a private repo it uses about 20 to 30 of the 2,000 free minutes a
 month, so a few releases a month stay free.
 
-## 4. Tell your parents
+## 4. The in-app update check
+
+On start-up the app asks GitHub for the latest release and compares its tag with the
+version it was built with. For the **Download** button to point at the right file, keep
+the tag as `vX.Y.Z`, keep the macOS file ending in `.dmg` and the Windows one in
+`-setup.exe`, and leave the release marked neither draft nor pre-release. The script
+already does all of that for the Mac side.
+
+## 5. Tell your parents
 
 Send them the release page link. Each release lists the `.dmg` for Mac and the
 `-setup.exe` for Windows under **Assets**. Their `.ftree` files are not touched

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, AppSettings, errorText, TreeInfo } from "./lib/api";
+import { api, UpdateInfo, AppSettings, errorText, TreeInfo } from "./lib/api";
 import { Toast, ToastState } from "./components/ui";
 import { Welcome } from "./screens/Welcome";
 import { PeopleList } from "./screens/PeopleList";
@@ -9,6 +9,7 @@ import { ResearchList } from "./screens/ResearchList";
 import { SourcesList } from "./screens/SourcesList";
 import { Gap } from "./lib/api";
 import { Guide } from "./components/Guide";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { TreeLogo } from "./components/TreeLogo";
 import { Icon } from "./components/Icons";
 
@@ -22,6 +23,7 @@ export default function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
 
   const onError = useCallback((e: unknown) => setToast({ text: errorText(e), kind: "error" }), []);
   const notify = useCallback((text: string, action?: { label: string; run: () => void }) => setToast({ text, kind: "info", action }), []);
@@ -36,6 +38,8 @@ export default function App() {
         try { setTree(await api.openTree(s.last_opened)); } catch { /* fall through to Welcome */ }
       }
     }).catch(onError);
+    // Offline or GitHub unreachable: say nothing. The check is only a courtesy.
+    api.checkForUpdates().then((u) => u && setUpdate(u)).catch(() => {});
   }, [onError]);
 
   const zoom = async (delta: number) => {
@@ -86,6 +90,7 @@ export default function App() {
 
   return (
     <div className="app">
+      {update && <UpdateBanner info={update} onDismiss={() => setUpdate(null)} onError={onError} />}
       {tree && (
         <div className="toolbar">
           <span className="brand"><TreeLogo size={34} /><span className="title">{tree.name}</span></span>
@@ -103,10 +108,10 @@ export default function App() {
           <button className="btn" onClick={closeTree}>Close tree</button>
         </div>
       )}
-      <Guide open={guideOpen} onClose={() => setGuideOpen(false)} />
+      <Guide open={guideOpen} onClose={() => setGuideOpen(false)} onUpdateFound={setUpdate} notify={notify} />
       <div className="main">
         {!tree ? (
-          <Welcome settings={settings} onOpened={opened} onError={onError} />
+          <Welcome settings={settings} onOpened={opened} onError={onError} onUpdateFound={setUpdate} notify={notify} />
         ) : screen.name === "people" ? (
           <PeopleList refreshKey={refreshKey} treeName={tree.name} onOpenPerson={openPerson} onChanged={refreshTree} onError={onError} />
         ) : screen.name === "research" ? (

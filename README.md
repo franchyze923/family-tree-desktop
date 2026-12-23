@@ -120,3 +120,10 @@ It needs Google Chrome installed. It runs on port 1430, so it can run while `npm
 Family data never leaves the computer. The app makes no network requests. Tree files
 (`*.ftree`) and GEDCOM files (`*.ged`) are ignored by git so they cannot be committed
 to this repository by accident. Test data in `tests/` and in the Rust tests is invented.
+
+## Privacy and the network
+
+The app never sends your family data anywhere. The one network request it makes is on
+start-up, to GitHub's public releases page, to ask whether a newer version exists; it
+carries no personal information. The last page of the in-app guide has a switch to turn
+that off.

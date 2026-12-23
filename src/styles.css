@@ -432,3 +432,11 @@ dialog.wide { width: min(70rem, 94vw); }
 .link-chip.familysearch .ico { color: #2d6a4f; }
 .link-x { border: none; border-left: 1px solid var(--line); background: none; padding: 0 0.45rem; cursor: pointer; color: var(--muted); display: inline-flex; align-items: center; }
 .link-x:hover, .link-x:focus-visible { background: #f3dcdc; color: var(--danger); outline: none; }
+
+/* New version available */
+.update-banner { display: flex; align-items: center; gap: 0.7rem; padding: 0.55rem 1rem; background: var(--accent-soft); border-bottom: 1px solid var(--line); font-size: 0.95rem; }
+.update-banner .ico { color: var(--accent-dark); flex: none; }
+.update-banner .btn { padding: 0.3rem 0.7rem; font-size: 0.9rem; }
+.update-settings { margin-top: 0.6rem; padding: 0.8rem 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.update-settings p { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.update-settings .check { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }

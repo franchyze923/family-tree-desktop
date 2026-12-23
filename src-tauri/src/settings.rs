@@ -14,11 +14,15 @@ pub struct AppSettings {
     pub recent_files: Vec<String>,
     pub last_opened: Option<String>,
     pub text_zoom: f64,
+    /// Ask GitHub for the newest release when the program starts.
+    pub check_updates: bool,
+    /// A version the user chose not to be reminded about, such as "0.2.0".
+    pub skip_version: String,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        AppSettings { recent_files: vec![], last_opened: None, text_zoom: 1.0 }
+        AppSettings { recent_files: vec![], last_opened: None, text_zoom: 1.0, check_updates: true, skip_version: String::new() }
     }
 }
 

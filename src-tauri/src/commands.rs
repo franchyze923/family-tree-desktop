@@ -40,6 +40,48 @@ pub fn app_settings(app: AppHandle) -> AppSettings {
     settings::load(&app)
 }
 
+#[derive(serde::Serialize)]
+pub struct AppInfo {
+    pub version: String,
+    pub releases_page: String,
+}
+
+#[tauri::command]
+pub fn app_info(app: AppHandle) -> AppInfo {
+    AppInfo { version: app.package_info().version.to_string(), releases_page: crate::updates::RELEASES_PAGE.into() }
+}
+
+/// Asks GitHub for the newest release. `force` ignores the "check on start" switch and the
+/// skipped version, for the "Check now" button. None means nothing newer to offer.
+#[tauri::command]
+pub async fn check_for_updates(app: AppHandle, force: bool) -> AppResult<Option<crate::updates::UpdateInfo>> {
+    let s = settings::load(&app);
+    if !force && !s.check_updates {
+        return Ok(None);
+    }
+    let current = app.package_info().version.to_string();
+    let skip = if force { String::new() } else { s.skip_version.clone() };
+    tauri::async_runtime::spawn_blocking(move || crate::updates::check(&current, &skip))
+        .await
+        .map_err(|e| crate::error::AppError::Other(e.to_string()))?
+}
+
+#[tauri::command]
+pub fn skip_update(app: AppHandle, version: String) -> AppResult<AppSettings> {
+    let mut s = settings::load(&app);
+    s.skip_version = version.trim().to_string();
+    settings::save(&app, &s)?;
+    Ok(s)
+}
+
+#[tauri::command]
+pub fn set_check_updates(app: AppHandle, enabled: bool) -> AppResult<AppSettings> {
+    let mut s = settings::load(&app);
+    s.check_updates = enabled;
+    settings::save(&app, &s)?;
+    Ok(s)
+}
+
 /// The recently opened trees with what the welcome screen shows on each card.
 #[tauri::command]
 pub async fn recent_trees(app: AppHandle) -> Vec<settings::RecentTree> {

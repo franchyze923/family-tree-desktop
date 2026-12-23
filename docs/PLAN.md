@@ -156,8 +156,14 @@ and response. Undo is implemented in Rust as an inverse-operation stack.
   and FamilySearch addresses from bare _FGRAVE/_FSFTID ids. Links show as chips under the
   name, open in the browser via the opener plugin, can be added and removed. Export writes
   NPFX and _LINK/_LABEL; round-trip test covers both.
-- **Next:** installers (local builds + GitHub release), in-app updater, Windows pass,
-  proper undo stack.
+- **Done (2026-12-23, night):** first release v0.1.0 on GitHub (repo now public; history
+  scrubbed of two real names and the author email), scripts/release.sh and
+  docs/RELEASING.md. Update check: updates.rs asks GitHub's latest-release API once on
+  start-up (ureq, 8 s timeout, generic User-Agent), compares semver, picks the installer
+  for this OS; banner with Download / What's new / Not now / Skip this version; settings
+  check_updates + skip_version; guide page "New versions" with version, Check now and the
+  switch. Guide wording changed to admit the one network request.
+- **Next:** Windows pass, proper undo stack, printing (pedigree chart, family group sheet).
 
 ## Open items
 

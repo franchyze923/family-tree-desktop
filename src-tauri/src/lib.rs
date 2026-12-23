@@ -7,6 +7,7 @@ mod gedcom;
 mod media;
 mod models;
 mod settings;
+mod updates;
 
 use commands::AppState;
 
@@ -20,6 +21,10 @@ pub fn run() {
             commands::app_settings,
             commands::recent_trees,
             commands::set_text_zoom,
+            commands::app_info,
+            commands::check_for_updates,
+            commands::skip_update,
+            commands::set_check_updates,
             commands::default_tree_dir,
             commands::new_tree,
             commands::open_tree,

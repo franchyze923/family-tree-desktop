@@ -81,6 +81,13 @@ await clickText('dialog[open] .dialog-foot button', 'Cancel');
 await page.waitForFunction(() => !document.querySelector('dialog[open]'));
 await page.$eval('.person-head', e => e.scrollIntoView());
 // Web links under the name: add one, open it (goes to the opener plugin), see the typed kind
+// Update banner: mock says 0.2.0 exists; Skip hides it and is remembered
+await page.waitForSelector('.update-banner');
+console.log('update banner:', await page.$eval('.update-banner span', e => e.textContent));
+await shot('0b-update-banner');
+await clickText('.update-banner .btn', 'Skip this version');
+await page.waitForSelector('.update-banner', { hidden: true });
+console.log('skipped version:', await page.evaluate(() => window.__MOCK_STATE__.settings.skip_version));
 await clickText('.links .cite-add', 'Add a web link'); await page.waitForSelector('dialog[open] #l-url');
 await type('l-url', 'www.findagrave.com/memorial/555');
 await clickText('dialog[open] .dialog-foot button', 'Add');
