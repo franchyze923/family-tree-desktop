@@ -114,7 +114,7 @@ export default function App() {
           <span className="spacer" />
           <button className="btn back-btn" onClick={back} disabled={history.length === 0} aria-label="Back" title="Back to the previous screen"><Icon name="back" /><span className="label"> Back</span></button>
           <button className="btn" onClick={() => { setHistory([]); setScreen({ name: "people" }); }} aria-current={screen.name === "people"}><Icon name="people" /> People</button>
-          <button className="btn" onClick={() => showFamily(screen.name === "person" ? screen.id : screen.name === "tree" ? screen.focusId : screen.name === "family" ? (tree.home_person ?? tree.start_person) : null)} aria-current={screen.name === "family"} disabled={screen.name !== "person" && screen.name !== "tree" && lastFocus == null && tree.start_person == null} title={screen.name === "family" ? "Back to the home person's family" : "One couple with their parents above and their children below"}><Icon name="family" /> Family</button>
+          <button className="btn" onClick={() => showFamily(tree.home_person ?? lastFocus ?? tree.start_person)} aria-current={screen.name === "family"} disabled={tree.home_person == null && lastFocus == null && tree.start_person == null} title={tree.home_person != null ? "The home person's family" : "The family view. Choose a home person on someone's page to always land on them."}><Icon name="family" /> Family</button>
           <button className="btn" onClick={() => showTree(screen.name === "person" ? screen.id : screen.name === "family" ? screen.focusId : null)} aria-current={screen.name === "tree"}><Icon name="tree" /> Tree</button>
           <button className="btn" onClick={() => go({ name: "research" })} aria-current={screen.name === "research"}><Icon name="search" /> To find out</button>
           <button className="btn" onClick={() => go({ name: "sources" })} aria-current={screen.name === "sources"}><Icon name="book" /> Sources</button>
@@ -151,6 +151,7 @@ export default function App() {
             focusId={screen.focusId}
             refreshKey={refreshKey}
             onFocusChange={(id) => { setLastFocus(id); setScreen({ name: "tree", focusId: id }); }}
+            onShowFamily={showFamily}
             onOpenPerson={openPerson}
             onError={onError}
           />

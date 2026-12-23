@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { fullName, lifeSpan, PersonSummary, TreeGraph, treeGraph } from "../lib/api";
 import { BOX_H, BOX_W, layoutTree } from "../lib/layout";
 import { usePhotoUrl } from "../lib/photos";
+import { Icon } from "../components/Icons";
 
 const ZOOMS = [0.5, 0.65, 0.8, 1, 1.25, 1.5];
 
@@ -79,10 +80,11 @@ function Portrait({ mediaId, clipId }: { mediaId: number | null; clipId: string 
 
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function TreeView({ focusId, refreshKey, onFocusChange, onOpenPerson, onError }: {
+export function TreeView({ focusId, refreshKey, onFocusChange, onShowFamily, onOpenPerson, onError }: {
   focusId: number | null;
   refreshKey: number;
   onFocusChange: (id: number) => void;
+  onShowFamily: (id: number) => void;
   onOpenPerson: (id: number) => void;
   onError: (e: unknown) => void;
 }) {
@@ -126,6 +128,7 @@ export function TreeView({ focusId, refreshKey, onFocusChange, onOpenPerson, onE
       <div className="tree-bar">
         <span>Centered on <strong>{fullName(focusPerson)}</strong></span>
         <button className="btn" onClick={() => onOpenPerson(focusPerson.id)}>Open details</button>
+        <button className="btn" onClick={() => onShowFamily(focusPerson.id)} title="This person with their spouse, parents and children"><Icon name="family" /> Family</button>
         <span className="spacer" />
         <label className="muted">Generations
           <select value={gens} onChange={(e) => setGens(Number(e.target.value))}>
