@@ -29,7 +29,7 @@ export function UpdateSettings({ onUpdateFound, notify }: { onUpdateFound: (u: U
   return (
     <div className="update-settings">
       <p>
-        You are using <strong>version {info?.version ?? "…"}</strong>.{" "}
+        <span>You are using <strong>version {info?.version ?? "…"}</strong>.</span>
         <button className="btn" onClick={check} disabled={state === "checking"}>{state === "checking" ? "Checking…" : "Check now"}</button>
         {state === "latest" && <span className="muted"> This is the newest version.</span>}
         {state === "failed" && <span className="muted"> Could not reach the download page. Are you online?</span>}
