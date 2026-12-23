@@ -121,6 +121,19 @@ console.log('profile avatar shows photo:', !!(await page.$('.person-head .avatar
 console.log('caption shown:', await page.$eval('.photo-thumb .photo-caption', e => e.textContent));
 await shot('4c-person-with-photos');
 
+// Family view: John left, Elizabeth right, Robert below; click Robert to move down, click a parent to move up
+await clickText('.toolbar .btn', 'Family'); await page.waitForSelector('.family-couple');
+console.log('family cards:', await page.$$eval('.family-card h2', es => es.map(e => e.textContent)));
+console.log('family parents:', await page.$$eval('.family-parents', es => es.map(e => e.textContent.trim())));
+console.log('family children:', await page.$$eval('.family-child .child-name', es => es.map(e => e.textContent)));
+await shot('5a-family');
+await page.click('.family-child');
+await page.waitForFunction(() => document.querySelector('.family-card h2')?.textContent.includes('Robert'));
+console.log('after child click:', await page.$$eval('.family-card h2', es => es.map(e => e.textContent)));
+await page.click('.family-parents .parent');
+await page.waitForFunction(() => document.querySelector('.family-card h2')?.textContent.includes('John'));
+console.log('after parent click:', await page.$$eval('.family-card h2', es => es.map(e => e.textContent)));
+await clickText('.toolbar .btn', 'Tree');
 // Tree view centered on John, then re-center on Robert (child) by clicking his box
 await clickText('.toolbar button', 'Tree'); await page.waitForSelector('.tree-svg');
 await page.waitForSelector('.tree-box image'); await new Promise(r => setTimeout(r, 300)); await shot('5b-tree-john');

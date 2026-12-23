@@ -5,6 +5,7 @@ import { Welcome } from "./screens/Welcome";
 import { PeopleList } from "./screens/PeopleList";
 import { PersonPage } from "./screens/PersonPage";
 import { TreeView } from "./screens/TreeView";
+import { FamilyView } from "./screens/FamilyView";
 import { ResearchList } from "./screens/ResearchList";
 import { SourcesList } from "./screens/SourcesList";
 import { Gap } from "./lib/api";
@@ -13,7 +14,7 @@ import { UpdateBanner } from "./components/UpdateBanner";
 import { TreeLogo } from "./components/TreeLogo";
 import { Icon } from "./components/Icons";
 
-type Screen = { name: "people" } | { name: "person"; id: number; gap?: Gap | null } | { name: "tree"; focusId: number | null } | { name: "research" } | { name: "sources" };
+type Screen = { name: "people" } | { name: "person"; id: number; gap?: Gap | null } | { name: "tree"; focusId: number | null } | { name: "family"; focusId: number } | { name: "research" } | { name: "sources" };
 
 export default function App() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -60,6 +61,13 @@ export default function App() {
     go({ name: "tree", focusId: focusId ?? lastFocus });
   };
 
+  const showFamily = (focusId: number | null) => {
+    const id = focusId ?? lastFocus;
+    if (id == null) { go({ name: "people" }); return; }
+    setLastFocus(id);
+    go({ name: "family", focusId: id });
+  };
+
   const refreshTree = useCallback(() => {
     setRefreshKey((k) => k + 1);
     api.currentTree().then((t) => t && setTree(t)).catch(() => {});
@@ -98,9 +106,10 @@ export default function App() {
           <span className="brand"><TreeLogo size={34} /><span className="title">{tree.name}</span></span>
           <span className="muted">{tree.people_count} {tree.people_count === 1 ? "person" : "people"}</span>
           <span className="spacer" />
-          <button className="btn" onClick={back} disabled={history.length === 0}><Icon name="back" /> Back</button>
+          <button className="btn back-btn" onClick={back} disabled={history.length === 0} aria-label="Back" title="Back to the previous screen"><Icon name="back" /><span className="label"> Back</span></button>
           <button className="btn" onClick={() => { setHistory([]); setScreen({ name: "people" }); }} aria-current={screen.name === "people"}><Icon name="people" /> People</button>
-          <button className="btn" onClick={() => showTree(screen.name === "person" ? screen.id : null)} aria-current={screen.name === "tree"}><Icon name="tree" /> Tree</button>
+          <button className="btn" onClick={() => showFamily(screen.name === "person" ? screen.id : screen.name === "tree" ? screen.focusId : null)} aria-current={screen.name === "family"} disabled={screen.name !== "person" && screen.name !== "tree" && lastFocus == null} title="One couple with their parents above and their children below"><Icon name="family" /> Family</button>
+          <button className="btn" onClick={() => showTree(screen.name === "person" ? screen.id : screen.name === "family" ? screen.focusId : null)} aria-current={screen.name === "tree"}><Icon name="tree" /> Tree</button>
           <button className="btn" onClick={() => go({ name: "research" })} aria-current={screen.name === "research"}><Icon name="search" /> To find out</button>
           <button className="btn" onClick={() => go({ name: "sources" })} aria-current={screen.name === "sources"}><Icon name="book" /> Sources</button>
           <button className="btn" onClick={backup}><Icon name="backup" /> Back up</button>
@@ -120,6 +129,16 @@ export default function App() {
           <ResearchList key={refreshKey} onOpenPerson={openPerson} onError={onError} />
         ) : screen.name === "sources" ? (
           <SourcesList key={refreshKey} onOpenPerson={openPerson} onError={onError} notify={notify} />
+        ) : screen.name === "family" ? (
+          <FamilyView
+            focusId={screen.focusId}
+            refreshKey={refreshKey}
+            onFocusChange={(id) => { setLastFocus(id); go({ name: "family", focusId: id }); }}
+            onOpenPerson={openPerson}
+            onShowTree={showTree}
+            onChanged={refreshTree}
+            onError={onError}
+          />
         ) : screen.name === "tree" ? (
           <TreeView
             focusId={screen.focusId}
@@ -129,7 +148,7 @@ export default function App() {
             onError={onError}
           />
         ) : (
-          <PersonPage key={screen.id} id={screen.id} startGap={screen.gap} onOpenPerson={openPerson} onShowTree={showTree} onDeleted={personDeleted} onChanged={refreshTree} onError={onError} notify={notify} />
+          <PersonPage key={screen.id} id={screen.id} startGap={screen.gap} onOpenPerson={openPerson} onShowTree={showTree} onShowFamily={showFamily} onDeleted={personDeleted} onChanged={refreshTree} onError={onError} notify={notify} />
         )}
       </div>
       <Toast toast={toast} onDismiss={() => setToast(null)} />

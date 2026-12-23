@@ -17,7 +17,8 @@ type Picker =
   | { kind: "spouse" }
   | { kind: "child"; familyId: number | null; otherParent: PersonSummary | null };
 
-export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onDeleted, onChanged, onError, notify }: {
+export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onShowFamily, onDeleted, onChanged, onError, notify }: {
+  onShowFamily: (id: number) => void;
   id: number;
   /** A gap chosen on the "To find out" screen: open the matching dialog straight away. */
   startGap?: Gap | null;
@@ -192,6 +193,7 @@ export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onDeleted, 
           <LinkList personId={id} items={detail.links} onDetail={(d) => { setDetail(d); onChanged(); }} onError={onError} />
         </div>
         <div className="actions">
+          <button className="btn" onClick={() => onShowFamily(id)} title="This person with their spouse, parents and children"><Icon name="family" /> Family</button>
           <button className="btn" onClick={() => onShowTree(id)}><Icon name="tree" /> Show in tree</button>
           <button className="btn" onClick={startEdit}><Icon name="edit" /> Edit</button>
           <button className="btn danger" onClick={() => setConfirmDelete(true)}>Remove</button>

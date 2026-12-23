@@ -163,6 +163,12 @@ and response. Undo is implemented in Rust as an inverse-operation stack.
   for this OS; banner with Download / What's new / Not now / Skip this version; settings
   check_updates + skip_version; guide page "New versions" with version, Check now and the
   switch. Guide wording changed to admit the one network request.
+- **Done (2026-12-24):** Family view (asked for by the parents, modeled on Legacy 10):
+  screens/FamilyView.tsx shows the couple side by side (husband left), each with "Son of /
+  Daughter of" parent links that move the view up, marriage facts between them, spouse
+  switcher for several marriages, children numbered below with dates; clicking a child
+  moves the view down to their own family. Add spouse / Add child reuse PersonPicker.
+  Toolbar "Family" button and one on the person page. Version pill in the corner.
 - **Next:** Windows pass, proper undo stack, printing (pedigree chart, family group sheet).
 
 ## Open items
