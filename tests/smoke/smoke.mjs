@@ -121,12 +121,12 @@ console.log('profile avatar shows photo:', !!(await page.$('.person-head .avatar
 console.log('caption shown:', await page.$eval('.photo-thumb .photo-caption', e => e.textContent));
 await shot('4c-person-with-photos');
 
-// Tree view centred on John, then re-centre on Robert (child) by clicking his box
+// Tree view centered on John, then re-center on Robert (child) by clicking his box
 await clickText('.toolbar button', 'Tree'); await page.waitForSelector('.tree-svg');
 await page.waitForSelector('.tree-box image'); await new Promise(r => setTimeout(r, 300)); await shot('5b-tree-john');
 console.log('tree boxes:', await page.$$eval('.tree-box .name', els => els.map(e => e.textContent)));
 await clickText('.tree-box', 'Robert'); await new Promise(r => setTimeout(r, 300)); await shot('5c-tree-robert');
-console.log('tree centred on:', await page.$eval('.tree-bar strong', e => e.textContent));
+console.log('tree centered on:', await page.$eval('.tree-bar strong', e => e.textContent));
 await clickText('.tree-box.focus', 'Robert'); await page.waitForSelector('.person-head'); // focus box opens details
 console.log('opened:', await page.$eval('.person-head h1', e => e.textContent));
 
