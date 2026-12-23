@@ -7,6 +7,7 @@ mod gedcom;
 mod media;
 mod models;
 mod settings;
+mod titlebar;
 mod updates;
 
 use commands::AppState;
@@ -17,6 +18,13 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
+        .setup(|app| {
+            use tauri::Manager;
+            if let Some(w) = app.get_webview_window("main") {
+                titlebar::tint(&w);
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::app_settings,
             commands::recent_trees,

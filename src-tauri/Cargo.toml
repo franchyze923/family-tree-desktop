@@ -31,6 +31,11 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg", "pn
 heic-rs = "0.2"
 # Tiny HTTP client for the once-per-start "is there a newer version?" question to GitHub.
 ureq = { version = "2", features = ["json"] }
+raw-window-handle = "0.6"
+
+# Title bar color on Windows 11 (see titlebar.rs).
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
 
 
 # Image decoding and resizing are far too slow unoptimised, even in dev builds.

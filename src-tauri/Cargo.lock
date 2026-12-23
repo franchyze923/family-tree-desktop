@@ -964,6 +964,7 @@ dependencies = [
  "chrono",
  "heic-rs",
  "image",
+ "raw-window-handle",
  "rusqlite",
  "serde",
  "serde_json",
@@ -973,6 +974,7 @@ dependencies = [
  "tauri-plugin-opener",
  "thiserror 2.0.21",
  "ureq",
+ "windows",
 ]
 
 [[package]]
