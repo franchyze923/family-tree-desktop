@@ -6,12 +6,13 @@ import { PeopleList } from "./screens/PeopleList";
 import { PersonPage } from "./screens/PersonPage";
 import { TreeView } from "./screens/TreeView";
 import { ResearchList } from "./screens/ResearchList";
+import { SourcesList } from "./screens/SourcesList";
 import { Gap } from "./lib/api";
 import { Guide } from "./components/Guide";
 import { TreeLogo } from "./components/TreeLogo";
 import { Icon } from "./components/Icons";
 
-type Screen = { name: "people" } | { name: "person"; id: number; gap?: Gap | null } | { name: "tree"; focusId: number | null } | { name: "research" };
+type Screen = { name: "people" } | { name: "person"; id: number; gap?: Gap | null } | { name: "tree"; focusId: number | null } | { name: "research" } | { name: "sources" };
 
 export default function App() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -94,6 +95,7 @@ export default function App() {
           <button className="btn" onClick={() => { setHistory([]); setScreen({ name: "people" }); }} aria-current={screen.name === "people"}><Icon name="people" /> People</button>
           <button className="btn" onClick={() => showTree(screen.name === "person" ? screen.id : null)} aria-current={screen.name === "tree"}><Icon name="tree" /> Tree</button>
           <button className="btn" onClick={() => go({ name: "research" })} aria-current={screen.name === "research"}><Icon name="search" /> To find out</button>
+          <button className="btn" onClick={() => go({ name: "sources" })} aria-current={screen.name === "sources"}><Icon name="book" /> Sources</button>
           <button className="btn" onClick={backup}><Icon name="backup" /> Back up</button>
           <button className="btn" onClick={() => zoom(-0.1)} aria-label="Smaller text" disabled={settings.text_zoom <= 0.8}>A−</button>
           <button className="btn" onClick={() => zoom(0.1)} aria-label="Larger text" disabled={settings.text_zoom >= 2}>A+</button>
@@ -106,9 +108,11 @@ export default function App() {
         {!tree ? (
           <Welcome settings={settings} onOpened={opened} onError={onError} />
         ) : screen.name === "people" ? (
-          <PeopleList refreshKey={refreshKey} onOpenPerson={openPerson} onChanged={refreshTree} onError={onError} />
+          <PeopleList refreshKey={refreshKey} treeName={tree.name} onOpenPerson={openPerson} onChanged={refreshTree} onError={onError} />
         ) : screen.name === "research" ? (
           <ResearchList key={refreshKey} onOpenPerson={openPerson} onError={onError} />
+        ) : screen.name === "sources" ? (
+          <SourcesList key={refreshKey} onOpenPerson={openPerson} onError={onError} notify={notify} />
         ) : screen.name === "tree" ? (
           <TreeView
             focusId={screen.focusId}

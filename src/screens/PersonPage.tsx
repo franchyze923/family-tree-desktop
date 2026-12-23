@@ -9,6 +9,7 @@ import { PersonPicker, sexDefaultFor } from "../components/PersonPicker";
 import { FactDialog } from "../components/FactDialog";
 import { AvatarButton, MissingPhotoList, PhotoSection, pickProfilePhoto } from "../components/Photos";
 import { Icon } from "../components/Icons";
+import { CitationList } from "../components/Sources";
 
 type Picker =
   | { kind: "parent"; role: "father" | "mother" }
@@ -236,6 +237,7 @@ export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onDeleted, 
                     <button className="btn link" onClick={() => setPicker({ kind: "child", familyId: f.id, otherParent: spouse })}><Icon name="plus" /> Add child</button>
                   )}
                 </div>
+                {marriage && <CitationList citations={detail.citations.filter((c) => c.owner_type === "event" && c.owner_id === marriage.id)} ownerType="event" ownerId={marriage.id} what="the marriage" onChanged={load} onError={onError} />}
                 <div className="relatives">
                   {f.children.length === 0 ? <span className="muted">No children recorded.</span> : f.children.map((c) => <Chip key={c.person.id} p={c.person} rel={c.relationship} />)}
                 </div>
@@ -262,6 +264,7 @@ export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onDeleted, 
                       {e.date_display}{e.date_display && e.place ? ", " : ""}<span className="place">{e.place}</span>
                       {e.description && <div>{e.description}</div>}
                       {e.notes && <div className="muted">{e.notes}</div>}
+                      <CitationList citations={detail.citations.filter((c) => c.owner_type === "event" && c.owner_id === e.id)} ownerType="event" ownerId={e.id} what={factLabel(e)} onChanged={load} onError={onError} />
                     </td>
                     <td className="row-actions"><button className="btn link" onClick={() => setFact({ owner: "person", ownerId: id, existing: e })}>Edit</button></td>
                   </tr>
@@ -269,6 +272,9 @@ export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onDeleted, 
               </tbody>
             </table>
           )}
+          <div className="general-sources">
+            <CitationList heading="Sources about this person as a whole" citations={detail.citations.filter((c) => c.owner_type === "person" && c.owner_id === id)} ownerType="person" ownerId={id} what="this person" onChanged={load} onError={onError} />
+          </div>
         </div>
       </div>
 

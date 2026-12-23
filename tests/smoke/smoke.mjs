@@ -63,6 +63,23 @@ await clickText('dialog[open] .dialog-foot button', 'Save');
 await page.waitForFunction(() => !document.querySelector('dialog[open]'));
 await new Promise(r => setTimeout(r, 300));
 await shot('5-person-with-family');
+// Cite a source for the occupation fact: there are no sources yet, so the dialog offers a new one
+await clickText('.facts .cite-add', 'Add a source'); await page.waitForSelector('dialog[open] #s-title');
+console.log('citation dialog title:', await page.$eval('dialog[open] h2', e => e.textContent));
+await type('s-title', '1910 US Census'); await type('s-author', 'US Census Bureau'); await type('c-page', 'sheet 4, line 12'); await type('c-quote', 'John Smith, carpenter');
+await page.select('#c-quality', '3');
+await clickText('dialog[open] .dialog-foot button', 'Save');
+await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+await page.waitForSelector('.facts .cite-line');
+console.log('citation under fact:', await page.$eval('.facts .cite-line', e => e.textContent));
+await page.$eval('.facts', e => e.scrollIntoView({ block: 'center' }));
+await shot('5a-fact-with-source');
+// Second citation picks the existing source from the list
+await clickText('.general-sources .cite-add', 'Add a source'); await page.waitForSelector('dialog[open] #c-source');
+console.log('source options:', await page.$$eval('dialog[open] #c-source option', els => els.map(e => e.textContent)));
+await clickText('dialog[open] .dialog-foot button', 'Cancel');
+await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+await page.$eval('.person-head', e => e.scrollIntoView());
 
 // Click the big circle to set a profile photo directly
 await page.click('.avatar-btn'); await page.waitForSelector('.person-head .avatar.has-photo img');
@@ -136,6 +153,25 @@ await shot('6g-missing-on-person');
 await clickText('.missing-photos li .btn', 'Find this file');
 await page.waitForFunction(() => !document.querySelector('.missing-photos'));
 console.log('after hand-pick, missing block gone:', !(await page.$('.missing-photos')));
+// Sources screen: the typed one and the imported one, with where each is used
+await clickText('.toolbar .btn', 'Sources'); await page.waitForSelector('.sources-rows li');
+console.log('sources:', await page.$$eval('.sources-rows .name', els => els.map(e => e.textContent)));
+await shot('9-sources');
+await clickText('.sources-rows .source-open', '1910 US Census'); await page.waitForSelector('dialog[open] .uses li');
+console.log('used for:', await page.$$eval('dialog[open] .uses li', els => els.map(e => e.textContent)));
+await shot('9a-source-detail');
+await clickText('dialog[open] .uses .btn.link', 'John'); await page.waitForSelector('.person-head');
+console.log('jumped from source to:', await page.$eval('.person-head h1', e => e.textContent));
+// Export
+await clickText('.toolbar .btn', 'People'); await page.waitForSelector('.person-row');
+await clickText('.search .btn', 'Export'); await page.waitForSelector('dialog[open] .check-row');
+await shot('9b-export-confirm');
+await clickText('dialog[open] .dialog-foot .btn', 'Choose where to save');
+await page.waitForFunction(() => document.querySelector('dialog[open] .export-report'));
+console.log('export report:', await page.$$eval('dialog[open] .export-report td', els => els.map(e => e.textContent)));
+await shot('9c-export-done');
+await clickText('dialog[open] .dialog-foot .btn', 'Done');
+await page.waitForFunction(() => !document.querySelector('dialog[open]'));
 await clickText('.toolbar .btn', 'People');
 await page.waitForSelector('.person-row');
 await clickText('.list-tools .btn', 'Last import report'); await page.waitForSelector('dialog[open] .report');

@@ -68,7 +68,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .ico { flex-shrink: 0; vertical-align: -0.2em; }
 .btn .ico { margin-left: -0.15rem; opacity: 0.9; }
 .btn.primary .ico { opacity: 1; }
-.toolbar .btn { padding: 0.4rem 0.8rem; }
+.toolbar .btn { padding: 0.4rem 0.7rem; font-size: 0.95rem; }
+@media (max-width: 1320px) { .toolbar > .muted { display: none; } }
 .btn.round { width: 2.6rem; padding: 0; justify-content: center; border-radius: 50%; }
 .toolbar .btn[aria-current="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-dark); }
 
@@ -303,7 +304,7 @@ dialog.wide { width: min(70rem, 94vw); }
 .research-strip .dismissed .what { font-weight: 600; }
 
 .research .research-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
-.research .research-head h1 { margin: 0; font-size: 1.9rem; color: var(--accent-dark); font-family: var(--serif); }
+.research .research-head h1, .sources .research-head h1 { margin: 0; font-size: 1.9rem; color: var(--accent-dark); font-family: var(--serif); }
 .research .filters { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; margin-bottom: 1rem; }
 .research .filters label { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); font-weight: 600; }
 .research .filters .hint { margin-left: -0.9rem; }
@@ -337,7 +338,7 @@ dialog.wide { width: min(70rem, 94vw); }
 .checks input { width: 1.2rem; height: 1.2rem; }
 
 @media print {
-  .toolbar, .research .research-head .btn, .research .filters, .avatar { display: none !important; }
+  .toolbar, .research .research-head .btn, .research .filters, .avatar, .toolbar { display: none !important; }
   .content { overflow: visible; padding: 0; }
   .research-rows { border: none; }
   .research-rows li { break-inside: avoid; }
@@ -389,3 +390,33 @@ dialog.wide { width: min(70rem, 94vw); }
 .guide-steps { display: inline-flex; gap: 0.4rem; align-items: center; margin-right: auto; }
 .guide-steps .dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--line); }
 .guide-steps .dot.on { background: var(--accent); }
+
+/* Sources and citations */
+.cite-list { margin-top: 0.3rem; font-size: 0.9rem; display: flex; flex-direction: column; gap: 0.15rem; align-items: flex-start; }
+.cite-heading { font-weight: 600; color: var(--accent-dark); }
+.cite-line { display: flex; align-items: baseline; gap: 0.35rem; color: var(--muted); flex-wrap: wrap; }
+.cite-line .ico { color: var(--bark); align-self: center; }
+.cite-line .src { color: var(--ink); font-weight: 600; }
+.cite-line .quote { font-style: italic; }
+.cite-line .cite-edit, .cite-add { font-size: 0.85rem; padding: 0 0.3rem; }
+.cite-add { color: var(--accent-dark); }
+.general-sources { margin-top: 0.75rem; padding-top: 0.6rem; border-top: 1px dashed var(--line); }
+.family-block .cite-list { margin: 0 0 0.4rem 0.2rem; }
+.new-source { margin: 0.75rem 0 0; padding: 0.9rem; background: var(--bg-soft); border: 1px dashed var(--line); border-radius: var(--radius); }
+.sources-rows { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.sources-rows li { border-bottom: 1px solid var(--line); }
+.sources-rows li:last-child { border-bottom: none; }
+.sources-rows .source-open { display: flex; align-items: center; gap: 0.75rem; width: 100%; text-align: left; padding: 0.6rem 1rem; border: none; background: none; cursor: pointer; }
+.sources-rows .source-open:hover, .sources-rows .source-open:focus-visible { background: var(--accent-soft); outline: none; }
+.sources-rows .source-open > .ico { color: var(--bark); flex-shrink: 0; font-size: 1.3rem; }
+.sources-rows .who { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.sources-rows .name { font-family: var(--serif); font-weight: 600; font-size: 1.08rem; }
+.sources-rows .years { color: var(--muted); font-size: 0.9rem; }
+.sources-rows .count { white-space: nowrap; }
+.uses-title { margin: 1.25rem 0 0.4rem; font-size: 1.05rem; color: var(--accent-dark); font-family: var(--serif); }
+.uses { margin: 0; padding-left: 1.1rem; }
+.uses li { padding: 0.15rem 0; }
+.uses .btn.link { padding: 0 0.2rem; }
+.check-row { display: flex; gap: 0.6rem; align-items: flex-start; margin-top: 0.75rem; cursor: pointer; }
+.check-row input { width: 1.3rem; height: 1.3rem; margin-top: 0.2rem; flex-shrink: 0; }
+.export-report .path { word-break: break-all; font-weight: 600; }

@@ -32,6 +32,7 @@ const PAGES: Page[] = [
           <li>People, dates, places, notes <strong>and photos</strong> are all inside that one file.</li>
           <li>To move to another computer or make a copy, copy that one file. Nothing else is needed.</li>
           <li>The program keeps dated spare copies in a <em>Backups</em> folder next to it, and <strong>Back up</strong> in the toolbar makes one whenever you like.</li>
+          <li>Nothing is locked in. <strong>Export…</strong> on the People screen writes a standard .ged file that other family-tree programs can open.</li>
         </ul>
       </>
     ),
@@ -67,6 +68,7 @@ const PAGES: Page[] = [
           <li><strong>People</strong> lists everyone. Click a name to open them; click the little circle to give them a photo.</li>
           <li><strong>Tree</strong> draws the family around one person. Click any box to move the centre.</li>
           <li><strong>To find out</strong> lists what is still missing, such as a burial place, so you know what to research next.</li>
+          <li><strong>Sources</strong> keeps track of where facts came from. Under any fact, <em>Add a source</em> records the census, certificate or letter that proves it.</li>
           <li><strong>A−</strong> and <strong>A+</strong> make the text smaller or larger everywhere.</li>
           <li>Removed a person by mistake? An <strong>Undo</strong> appears straight away at the bottom of the screen.</li>
         </ul>

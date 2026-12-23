@@ -2,6 +2,7 @@
 //! programs export) into an open tree.
 
 pub mod encoding;
+pub mod export;
 pub mod parser;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -11,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
+use crate::db::sources::{self, CitationInput, SourceInput};
 use crate::db::{events, families, media, missing_photos, people, Database};
 use crate::error::{AppError, AppResult};
 use crate::models::{EventInput, PersonInput};
@@ -42,7 +44,13 @@ pub struct ImportReport {
     #[serde(default)]
     pub photos_deduplicated: usize,
     pub photos_missing: usize,
+    /// Older reports, from before sources were imported. Always 0 now.
+    #[serde(default)]
     pub sources_skipped: usize,
+    #[serde(default)]
+    pub sources: usize,
+    #[serde(default)]
+    pub citations: usize,
     pub warnings: Vec<String>,
 }
 
@@ -510,6 +518,32 @@ struct PendingPhoto {
     person_name: String,
     file: String,
     primary: bool,
+    caption: String,
+    date_text: String,
+}
+
+/// What an OBJE record says about one picture.
+#[derive(Debug, Clone, Default)]
+struct ObjRef {
+    file: String,
+    primary: bool,
+    caption: String,
+    date_text: String,
+}
+
+fn obj_ref(node: &Node) -> ObjRef {
+    // 5.5.1 puts TITL under FILE; 5.5 and Legacy put it on the OBJE itself.
+    let mut caption = node.value_of("TITL").trim().to_string();
+    if caption.is_empty() {
+        if let Some(f) = node.child("FILE") {
+            caption = f.value_of("TITL").trim().to_string();
+        }
+    }
+    let mut date_text = node.value_of("_DATE").trim().to_string();
+    if date_text.is_empty() {
+        date_text = node.value_of("DATE").trim().to_string();
+    }
+    ObjRef { file: object_file(node), primary: object_primary(node), caption, date_text }
 }
 
 struct Importer<'a> {
@@ -519,11 +553,15 @@ struct Importer<'a> {
     media_index: FileIndex,
     control: &'a ImportControl<'a>,
     notes: HashMap<String, String>,
-    objects: HashMap<String, (String, bool)>, // xref -> (file, primary)
+    objects: HashMap<String, ObjRef>, // xref -> what the OBJE record says
     ids: HashMap<String, i64>,                // INDI xref -> person id
     pedigree: HashMap<(String, String), String>, // (indi, fam) -> relationship
     photos: Vec<PendingPhoto>,
     report: ImportReport,
+    /// SOUR xref -> source id
+    sources: HashMap<String, i64>,
+    /// REPO xref -> repository name
+    repos: HashMap<String, String>,
 }
 
 impl<'a> Importer<'a> {
@@ -536,13 +574,23 @@ impl<'a> Importer<'a> {
         let objects = roots
             .iter()
             .filter(|r| r.tag == "OBJE")
-            .filter_map(|r| r.xref.clone().map(|x| (x, (object_file(r), object_primary(r)))))
+            .filter_map(|r| r.xref.clone().map(|x| (x, obj_ref(r))))
             .collect();
-        Importer { conn, roots, base_dir, media_index, control, notes, objects, ids: HashMap::new(), pedigree: HashMap::new(), photos: vec![], report: ImportReport::default() }
+        let repos = roots
+            .iter()
+            .filter(|r| r.tag == "REPO")
+            .filter_map(|r| r.xref.clone().map(|x| (x, r.value_of("NAME").trim().to_string())))
+            .collect();
+        Importer { conn, roots, base_dir, media_index, control, notes, objects, ids: HashMap::new(), pedigree: HashMap::new(), photos: vec![], report: ImportReport::default(), sources: HashMap::new(), repos }
     }
 
     fn run(mut self) -> AppResult<ImportReport> {
-        self.report.sources_skipped = self.roots.iter().filter(|r| r.tag == "SOUR").count();
+        let srcs: Vec<&Node> = self.roots.iter().filter(|r| r.tag == "SOUR").collect();
+        for r in srcs {
+            if let Err(e) = self.source(r) {
+                self.warn(format!("Skipped a source ({}): {e}", r.xref.clone().unwrap_or_default()));
+            }
+        }
         let people: Vec<&Node> = self.roots.iter().filter(|r| r.tag == "INDI").collect();
         let total = people.len();
         for (i, r) in people.into_iter().enumerate() {
@@ -594,11 +642,104 @@ impl<'a> Importer<'a> {
         parts.join("\n\n")
     }
 
+    /// A level-0 SOUR record: the description of a book, census, certificate, website.
+    fn source(&mut self, r: &Node) -> AppResult<()> {
+        let Some(xref) = r.xref.clone() else { return Ok(()) };
+        let mut title = r.value_of("TITL").trim().to_string();
+        if title.is_empty() {
+            title = r.value_of("ABBR").trim().to_string();
+        }
+        if title.is_empty() {
+            title = format!("Untitled source ({xref})");
+        }
+        let repository = match r.child("REPO") {
+            Some(repo) => match repo.pointer() {
+                Some(p) => self.repos.get(p).cloned().unwrap_or_default(),
+                None => repo.value.trim().to_string(),
+            },
+            None => String::new(),
+        };
+        let mut notes = self.note_text(r);
+        let text = r.value_of("TEXT").trim();
+        if !text.is_empty() {
+            notes = join_notes(&notes, text);
+        }
+        let input = SourceInput {
+            title,
+            author: r.value_of("AUTH").trim().to_string(),
+            publication: r.value_of("PUBL").trim().to_string(),
+            repository,
+            notes,
+        };
+        let id = sources::create(self.conn, &input)?;
+        self.sources.insert(xref, id);
+        self.report.sources += 1;
+        Ok(())
+    }
+
+    /// Every SOUR citation directly under `node`, attached to the given owner.
+    fn cite_all(&mut self, owner_type: &str, owner_id: i64, node: &Node) {
+        let cites: Vec<&Node> = node.children_tagged("SOUR").collect();
+        for c in cites {
+            let source_id = match c.pointer() {
+                Some(p) => match self.sources.get(p) {
+                    Some(id) => *id,
+                    None => {
+                        self.warn(format!("A fact points at source {p}, which is not in the file."));
+                        continue;
+                    }
+                },
+                None => {
+                    // Inline source: the value is the description itself.
+                    let title = c.value.trim();
+                    if title.is_empty() {
+                        continue;
+                    }
+                    match sources::find_by_title(self.conn, title) {
+                        Ok(Some(id)) => id,
+                        _ => match sources::create(self.conn, &SourceInput { title: title.to_string(), ..Default::default() }) {
+                            Ok(id) => {
+                                self.report.sources += 1;
+                                id
+                            }
+                            Err(e) => {
+                                self.warn(format!("Could not add an inline source: {e}"));
+                                continue;
+                            }
+                        },
+                    }
+                }
+            };
+            let quality = c.value_of("QUAY").trim().parse::<i64>().ok().filter(|q| (0..=3).contains(q));
+            let mut quote = String::new();
+            let mut date_text = String::new();
+            for data in c.children_tagged("DATA") {
+                for t in data.children_tagged("TEXT") {
+                    quote = join_notes(&quote, t.value.trim());
+                }
+                if date_text.is_empty() {
+                    date_text = data.value_of("DATE").trim().to_string();
+                }
+            }
+            for t in c.children_tagged("TEXT") {
+                quote = join_notes(&quote, t.value.trim());
+            }
+            let input = CitationInput { source_id, page: c.value_of("PAGE").trim().to_string(), quality, quote, date_text, notes: self.note_text(c) };
+            match sources::cite(self.conn, owner_type, owner_id, &input) {
+                Ok(_) => self.report.citations += 1,
+                Err(e) => self.warn(format!("Could not add a citation: {e}")),
+            }
+        }
+    }
+
     fn person(&mut self, r: &Node) -> AppResult<()> {
         let xref = r.xref.clone().unwrap_or_default();
         let names: Vec<&Node> = r.children_tagged("NAME").collect();
-        let (mut given, mut surname) = names.first().map(|n| split_name(n)).unwrap_or_default();
-        if let Some(n) = names.first() {
+        let is_birth_name = |n: &&Node| matches!(n.value_of("TYPE").trim().to_ascii_lowercase().as_str(), "maiden" | "birth");
+        // The name they went by: the first one that is not marked as a maiden/birth name.
+        let primary = names.iter().find(|n| !is_birth_name(n)).or(names.first()).copied();
+        let (mut given, mut surname) = primary.map(split_name).unwrap_or_default();
+        if let Some(n) = primary {
             if !n.value_of("GIVN").trim().is_empty() {
                 given = n.value_of("GIVN").trim().to_string();
             }
@@ -646,6 +787,14 @@ impl<'a> Importer<'a> {
         let id = people::create(self.conn, &input)?;
         self.ids.insert(xref.clone(), id);
         self.report.people += 1;
+        self.cite_all("person", id, r);
+        for n in &names {
+            self.cite_all("person", id, n);
+        }
+        let research = r.value_of("_RESEARCH").trim();
+        if !research.is_empty() {
+            people::update_research_notes(self.conn, id, research)?;
+        }
 
         for child in &r.children {
             if let Some((kind, label)) = person_event_kind(child) {
@@ -667,17 +816,22 @@ impl<'a> Importer<'a> {
 
         let mut first = true;
         for obje in r.children_tagged("OBJE") {
-            let (file, primary) = match obje.pointer() {
+            let mut o = match obje.pointer() {
                 Some(p) => match self.objects.get(p) {
                     Some(o) => o.clone(),
                     None => continue,
                 },
-                None => (object_file(obje), object_primary(obje)),
+                None => obj_ref(obje),
             };
-            if file.is_empty() {
+            if o.file.is_empty() {
                 continue;
             }
-            self.photos.push(PendingPhoto { person_id: id, person_name: display_name.clone(), file, primary: primary || first });
+            // A pointer OBJE can still carry its own caption or _PRIM next to the pointer.
+            let local = obj_ref(obje);
+            if !local.caption.is_empty() { o.caption = local.caption; }
+            if !local.date_text.is_empty() { o.date_text = local.date_text; }
+            let primary = o.primary || local.primary || first;
+            self.photos.push(PendingPhoto { person_id: id, person_name: display_name.clone(), file: o.file, primary, caption: o.caption, date_text: o.date_text });
             first = false;
         }
         Ok(())
@@ -692,7 +846,10 @@ impl<'a> Importer<'a> {
                 place = addr.value.replace('\n', ", ");
             }
         }
-        let date = node.value_of("DATE").trim();
+        let mut date = node.value_of("DATE").trim();
+        if date.len() > 2 && date.starts_with('(') && date.ends_with(')') {
+            date = date[1..date.len() - 1].trim();
+        }
         let notes = self.note_text(node);
         if date.is_empty() && place.is_empty() && description.is_empty() && notes.is_empty() && !matches!(kind, "birth" | "death" | "marriage") {
             return Ok(());
@@ -702,8 +859,9 @@ impl<'a> Importer<'a> {
         }
         let cause = node.value_of("CAUS").trim();
         let notes = if cause.is_empty() { notes } else if notes.is_empty() { format!("Cause: {cause}") } else { format!("Cause: {cause}\n\n{notes}") };
-        events::create(self.conn, owner_type, owner_id, &EventInput { kind: kind.into(), label, date_text: date.into(), place, description, notes })?;
+        let eid = events::create(self.conn, owner_type, owner_id, &EventInput { kind: kind.into(), label, date_text: date.into(), place, description, notes })?;
         self.report.events += 1;
+        self.cite_all("event", eid, node);
         Ok(())
     }
 
@@ -724,6 +882,7 @@ impl<'a> Importer<'a> {
         }
         let fid = families::create(self.conn, p1, p2)?;
         self.report.families += 1;
+        self.cite_all("family", fid, r);
         for (child_xref, child_id) in children {
             let rel = self.pedigree.get(&(child_xref.clone(), xref.clone())).cloned().unwrap_or_else(|| "biological".into());
             if let Err(e) = families::add_child(self.conn, fid, child_id, &rel) {
@@ -821,6 +980,9 @@ impl<'a> Importer<'a> {
                 media::link(self.conn, mid, "person", p.person_id)?;
                 if p.primary {
                     media::set_profile(self.conn, p.person_id, Some(mid))?;
+                }
+                if !existed && (!p.caption.is_empty() || !p.date_text.is_empty()) {
+                    media::update(self.conn, mid, &p.caption, &p.date_text)?;
                 }
                 Ok(existed)
             }) {
@@ -953,13 +1115,13 @@ mod tests {
     use crate::db::test_db;
 
     const SAMPLE: &str = "0 HEAD\n1 SOUR FTM\n1 CHAR UTF-8\n\
-0 @I1@ INDI\n1 NAME John Henry /Smith/ Jr\n2 NICK Jack\n1 SEX M\n1 BIRT\n2 DATE 12 MAR 1890\n2 PLAC Boston, MA\n1 DEAT\n2 DATE ABT 1960\n1 OCCU Carpenter\n2 DATE BET 1910 AND 1920\n1 NOTE @N1@\n1 FAMS @F1@\n\
+0 @I1@ INDI\n1 NAME John Henry /Smith/ Jr\n2 NICK Jack\n1 SEX M\n1 BIRT\n2 DATE 12 MAR 1890\n2 PLAC Boston, MA\n2 SOUR @S1@\n3 PAGE sheet 4\n3 QUAY 3\n3 DATA\n4 TEXT John, age 10\n1 SOUR Family bible\n1 DEAT\n2 DATE ABT 1960\n1 OCCU Carpenter\n2 DATE BET 1910 AND 1920\n1 NOTE @N1@\n1 FAMS @F1@\n\
 0 @I2@ INDI\n1 NAME Mary /Jones/\n2 TYPE maiden\n1 NAME Mary /Smith/\n1 SEX F\n1 BIRT\n2 DATE 1892\n1 FAMS @F1@\n\
 0 @I3@ INDI\n1 NAME Anne /Smith/\n1 SEX F\n1 BIRT\n2 DATE 3 JUN 1915\n1 FAMC @F1@\n2 PEDI adopted\n1 NOTE Inline note line one\n2 CONT line two\n\
 0 @I4@ INDI\n1 NAME Bob /Smith/\n1 SEX M\n1 FAMC @F1@\n1 EVEN\n2 TYPE Retirement party\n2 DATE 1980\n\
 0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n1 CHIL @I3@\n1 CHIL @I4@\n1 MARR\n2 DATE 5 MAY 1912\n2 PLAC Salem, MA\n1 NOTE Married in the rain\n\
 0 @N1@ NOTE He built boats.\n1 CONT Loved the sea.\n\
-0 @S1@ SOUR\n1 TITL Census 1900\n0 TRLR\n";
+0 @S1@ SOUR\n1 TITL Census 1900\n1 AUTH US Government\n1 REPO @R1@\n0 @R1@ REPO\n1 NAME National Archives\n0 TRLR\n";
 
     #[test]
     fn imports_people_families_events_and_notes() {
@@ -967,7 +1129,18 @@ mod tests {
         let report = import_text(&db, SAMPLE, None, None, &silent()).unwrap();
         assert_eq!(report.people, 4);
         assert_eq!(report.families, 1);
-        assert_eq!(report.sources_skipped, 1);
+        assert_eq!(report.sources, 2, "the SOUR record plus the inline 'Family bible'");
+        assert_eq!(report.citations, 2);
+        let john_id = people::list(&db.conn, "John").unwrap()[0].id;
+        let cites = sources::for_person(&db.conn, john_id).unwrap();
+        assert_eq!(cites.len(), 2);
+        let birth = cites.iter().find(|c| c.owner_type == "event").unwrap();
+        assert_eq!((birth.source_title.as_str(), birth.page.as_str(), birth.quality, birth.quote.as_str()), ("Census 1900", "sheet 4", Some(3), "John, age 10"));
+        assert_eq!(cites.iter().find(|c| c.owner_type == "person").unwrap().source_title, "Family bible");
+        let srcs = sources::list(&db.conn, "").unwrap();
+        assert_eq!(srcs[0].title, "Census 1900");
+        assert_eq!(srcs[0].author, "US Government");
+        assert_eq!(srcs[0].repository, "National Archives");
         assert_eq!(report.notes, 3);
         assert!(report.warnings.is_empty(), "{:?}", report.warnings);
 

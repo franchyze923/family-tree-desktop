@@ -143,7 +143,15 @@ and response. Undo is implemented in Rust as an inverse-operation stack.
   shadows and a gentle slide on re-centre; people list grouped by surname with sticky
   letters; recent trees as cards (name, people count, last changed) via `recent_trees`;
   one drawn SVG icon set (`Icons.tsx`) replacing emoji so Windows and macOS match.
-- **Next:** sources and citations, GEDCOM export, proper undo stack, installers.
+- **Done (2026-12-23, later):** sources and citations (schema v6 adds citation.quote and
+  date_text; `db/sources.rs`; importer reads SOUR/REPO records, inline sources, PAGE,
+  QUAY, DATA/TEXT; person page shows citations under each fact, the marriage and the
+  person; Sources screen with usage list; citation dialog can create the source on the
+  spot). GEDCOM 5.5.1 export (`gedcom/export.rs`) with photos copied to "<name> media",
+  `_RESEARCH` for research notes, round-trip test. Importer now keeps photo captions and
+  dates and prefers the non-maiden NAME as primary.
+- **Next:** proper undo stack, installers (local builds + GitHub release), in-app updater,
+  Windows pass, remaining Legacy extras (Find a Grave links, FamilySearch IDs, name titles).
 
 ## Open items
 

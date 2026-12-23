@@ -394,8 +394,10 @@ function reportText(r: ImportReport): string {
     for (const p of r.photos_found) lines.push(`${p.person}\t${p.file}${p.reason ? `\t${p.reason}` : ""}`);
     lines.push("");
   }
-  if (r.sources_skipped) {
-    lines.push(`Sources (where facts came from): ${r.sources_skipped} record(s) not imported yet; they remain in the .ged file.`, "");
+  if (r.sources || r.citations) {
+    lines.push(`Sources: ${r.sources} source(s) and ${r.citations} citation(s) (where facts came from) imported.`, "");
+  } else if (r.sources_skipped) {
+    lines.push(`Sources (where facts came from): ${r.sources_skipped} record(s) not imported (this import ran before sources were supported).`, "");
   }
   if (r.warnings.length) {
     lines.push("OTHER NOTES", "", ...r.warnings);
@@ -435,7 +437,8 @@ function ReportBody({ report }: { report: ImportReport }) {
             {report.photos_added} added{report.photos_missing ? `, ${report.photos_missing} could not be found` : ""}
             {report.photos_deduplicated > 0 && <div className="muted">{report.photos_deduplicated} of those were the same picture as one already in the tree, so they were linked rather than stored again.</div>}
           </td></tr>
-          {report.sources_skipped > 0 && <tr><th>Sources</th><td>{report.sources_skipped} source record{report.sources_skipped === 1 ? "" : "s"} (where facts came from) left in the file for now<div className="muted">Nothing to do with photos. The app cannot show sources yet; they stay in your .ged file.</div></td></tr>}
+          {(report.sources > 0 || report.citations > 0) && <tr><th>Sources</th><td>{report.sources} source{report.sources === 1 ? "" : "s"}, cited {report.citations} {report.citations === 1 ? "time" : "times"}<div className="muted">Where facts came from. Shown under each fact on a person's page and on the Sources screen.</div></td></tr>}
+          {report.sources === 0 && report.citations === 0 && report.sources_skipped > 0 && <tr><th>Sources</th><td>{report.sources_skipped} source record{report.sources_skipped === 1 ? "" : "s"} not imported<div className="muted">This import ran before the app could read sources. Import the file again to bring them in.</div></td></tr>}
         </tbody>
       </table>
       <PhotoList title={`${report.photos_not_found.length} photo${report.photos_not_found.length === 1 ? "" : "s"} not added — who they belong to`} items={report.photos_not_found} showReason />

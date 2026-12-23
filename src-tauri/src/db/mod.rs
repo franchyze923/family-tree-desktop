@@ -5,6 +5,7 @@ pub mod missing_photos;
 pub mod people;
 pub mod research;
 pub mod schema;
+pub mod sources;
 
 use std::path::{Path, PathBuf};
 

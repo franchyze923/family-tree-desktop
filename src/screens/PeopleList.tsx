@@ -5,6 +5,7 @@ import { PersonForm } from "../components/PersonForm";
 import { AvatarButton, pickProfilePhoto } from "../components/Photos";
 import { GedcomImporter, LastImportReport, MissingPhotosButton } from "../components/GedcomImporter";
 import { Icon } from "../components/Icons";
+import { GedcomExporter } from "../components/GedcomExporter";
 
 /** The letter a person files under: first letter of the surname, accents stripped. */
 function letterOf(p: PersonSummary): string {
@@ -25,8 +26,9 @@ function groupBySurname(people: PersonSummary[]): { letter: string; people: Pers
   return groups;
 }
 
-export function PeopleList({ refreshKey, onOpenPerson, onChanged, onError }: {
+export function PeopleList({ refreshKey, treeName, onOpenPerson, onChanged, onError }: {
   refreshKey: number;
+  treeName: string;
   onOpenPerson: (id: number) => void;
   onChanged: () => void;
   onError: (e: unknown) => void;
@@ -69,6 +71,7 @@ export function PeopleList({ refreshKey, onOpenPerson, onChanged, onError }: {
         <input placeholder="Search by name…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search people" />
         <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" /> Add a person</button>
         <GedcomImporter mode="into" label="Import…" peopleCount={people.length} onImported={() => { load(); onChanged(); setImportKey((k) => k + 1); }} onError={onError} />
+        <GedcomExporter treeName={treeName} onError={onError} />
       </div>
       <div className="list-tools">
         <MissingPhotosButton refreshKey={importKey} onChanged={() => { load(); onChanged(); }} onError={onError} />

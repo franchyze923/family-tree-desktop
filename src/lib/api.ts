@@ -101,7 +101,32 @@ export interface PersonDetail {
   families: Family[];
   research: PersonResearch;
   missing_photos: MissingPhoto[];
+  citations: Citation[];
 }
+
+export interface Source { id: number; title: string; author: string; publication: string; repository: string; notes: string; citation_count: number }
+export interface SourceInput { title: string; author: string; publication: string; repository: string; notes: string }
+export interface Citation {
+  id: number; source_id: number; source_title: string; owner_type: "person" | "family" | "event"; owner_id: number;
+  page: string; quality: number | null; quote: string; date_text: string; notes: string;
+}
+export interface CitationInput { source_id: number; page?: string; quality?: number | null; quote?: string; date_text?: string; notes?: string }
+export interface SourceUse { citation_id: number; person_id: number | null; person_name: string; what: string; page: string }
+export interface SourceDetail { source: Source; uses: SourceUse[] }
+export interface ExportReport {
+  path: string; people: number; families: number; events: number; notes: number; sources: number; citations: number; photos: number; media_folder: string | null;
+}
+
+export const sources = {
+  list: (query: string) => invoke<Source[]>("list_sources", { query }),
+  get: (id: number) => invoke<SourceDetail>("get_source", { id }),
+  create: (input: SourceInput) => invoke<Source>("create_source", { input }),
+  update: (id: number, input: SourceInput) => invoke<Source>("update_source", { id, input }),
+  remove: (id: number) => invoke<number>("delete_source", { id }),
+  addCitation: (ownerType: string, ownerId: number, input: CitationInput) => invoke<Citation>("add_citation", { ownerType, ownerId, input }),
+  updateCitation: (id: number, input: CitationInput) => invoke<Citation>("update_citation", { id, input }),
+  removeCitation: (id: number) => invoke<void>("delete_citation", { id }),
+};
 export interface MissingPhoto { id: number; person_id: number; person_name: string; file: string; is_primary: boolean }
 
 // ---------- research ("to find out") ----------
@@ -301,6 +326,8 @@ export interface ImportReport {
   photos_deduplicated: number;
   photos_missing: number;
   sources_skipped: number;
+  sources: number;
+  citations: number;
   warnings: string[];
 }
 export interface ImportProgress {
@@ -323,4 +350,5 @@ export const gedcom = {
   dismissMissing: (id: number) => invoke<PersonDetail>("dismiss_missing_photo", { id }),
   preview: (path: string) => invoke<GedcomPreview>("preview_gedcom", { path }),
   import: (path: string, mediaDir: string | null) => invoke<ImportReport>("import_gedcom", { path, mediaDir }),
+  export: (path: string, includePhotos: boolean) => invoke<ExportReport>("export_gedcom", { path, includePhotos }),
 };

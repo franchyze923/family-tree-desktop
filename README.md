@@ -28,6 +28,16 @@ See [docs/PLAN.md](docs/PLAN.md) for the decisions, scope and data model.
   photos spotted, Cancel and Skip the photos. Ends with a report of every photo found
   and not found that can be saved as text and reopened later. Photos not found are
   remembered; "Look for them…" on the People list tries another folder, any number of times.
+  Sources and citations come across too (SOUR records, inline sources, PAGE, QUAY,
+  quoted text), as do photo captions and dates.
+- **Sources and citations**: every fact, marriage or person can cite a source (a census,
+  certificate, letter, website) with where in it, what it says and how reliable it is.
+  The Sources screen lists every source, how often it is cited and by whom, and a new
+  source can be created on the spot from any fact.
+- **Export** to GEDCOM 5.5.1 (UTF-8), so nothing is locked in: people, families, facts,
+  notes, research notes, sources and citations, and photos copied into a folder next
+  to the file with captions and dates. A round-trip test imports the export back and
+  checks what matters survived.
 - **To find out**: a research list of what is missing per person (birth and death
   dates and places, burial place, parents, marriage date and place, photo), filterable
   by item, surname and place, printable. Each person's page shows a "Still to find"
@@ -35,8 +45,8 @@ See [docs/PLAN.md](docs/PLAN.md) for the decisions, scope and data model.
   with a note, and each person has research notes.
 - Text size control, works fully offline.
 
-Not yet: GEDCOM export, printing of charts and group sheets, installers and code
-signing, auto-update, sources and citations.
+Not yet: printing of charts and group sheets, installers and code signing, auto-update,
+undo for every change.
 
 ## Stack
 

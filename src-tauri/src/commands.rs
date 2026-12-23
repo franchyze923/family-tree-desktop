@@ -14,6 +14,7 @@ use crate::db::{events, families, media, people, research, Database};
 use crate::error::{AppError, AppResult};
 use crate::models::{Event, EventInput, Family, MediaInfo, Person, PersonDetail, PersonInput, PersonSummary, ResearchReport, TreeGraph, TreeInfo};
 use crate::settings::{self, AppSettings};
+use crate::db::sources::{self, Citation, CitationInput, Source, SourceInput, SourceUse};
 
 #[derive(Default)]
 pub struct AppState {
@@ -136,6 +137,7 @@ fn detail(db: &Database, id: i64) -> AppResult<PersonDetail> {
         families: families::for_partner(&db.conn, id)?,
         research: research::for_person(&db.conn, id)?,
         missing_photos: crate::db::missing_photos::list_for_person(&db.conn, id)?,
+        citations: sources::for_person(&db.conn, id)?,
     })
 }
 
@@ -463,6 +465,17 @@ pub async fn import_gedcom(app: AppHandle, path: String, media_dir: Option<Strin
     .map_err(|e| AppError::Other(e.to_string()))?
 }
 
+/// Writes the open tree as a GEDCOM file, with photos in a folder next to it if asked.
+#[tauri::command]
+pub async fn export_gedcom(app: AppHandle, path: String, include_photos: bool) -> AppResult<crate::gedcom::export::ExportReport> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        with_db(&state, |db| crate::gedcom::export::export(db, Path::new(&path), include_photos))
+    })
+    .await
+    .map_err(|e| AppError::Other(e.to_string()))?
+}
+
 /// How many photos from imports are still unaccounted for.
 #[tauri::command]
 pub fn missing_photo_count(state: State<'_, AppState>) -> AppResult<i64> {
@@ -541,6 +554,67 @@ pub fn give_up_missing_photos(state: State<'_, AppState>) -> AppResult<()> {
         }
         Ok(())
     })
+}
+
+// ---------- sources and citations ----------
+
+#[derive(Debug, serde::Serialize)]
+pub struct SourceDetail {
+    pub source: Source,
+    pub uses: Vec<SourceUse>,
+}
+
+#[tauri::command]
+pub fn list_sources(state: State<'_, AppState>, query: Option<String>) -> AppResult<Vec<Source>> {
+    with_db(&state, |db| sources::list(&db.conn, query.as_deref().unwrap_or("")))
+}
+
+#[tauri::command]
+pub fn get_source(state: State<'_, AppState>, id: i64) -> AppResult<SourceDetail> {
+    with_db(&state, |db| Ok(SourceDetail { source: sources::get(&db.conn, id)?, uses: sources::uses(&db.conn, id)? }))
+}
+
+#[tauri::command]
+pub fn create_source(state: State<'_, AppState>, input: SourceInput) -> AppResult<Source> {
+    with_db(&state, |db| {
+        let id = sources::create(&db.conn, &input)?;
+        sources::get(&db.conn, id)
+    })
+}
+
+#[tauri::command]
+pub fn update_source(state: State<'_, AppState>, id: i64, input: SourceInput) -> AppResult<Source> {
+    with_db(&state, |db| {
+        sources::update(&db.conn, id, &input)?;
+        sources::get(&db.conn, id)
+    })
+}
+
+/// Removes a source and its citations; returns how many citations were removed.
+#[tauri::command]
+pub fn delete_source(state: State<'_, AppState>, id: i64) -> AppResult<i64> {
+    with_db(&state, |db| sources::delete(&db.conn, id))
+}
+
+#[tauri::command]
+pub fn add_citation(state: State<'_, AppState>, owner_type: String, owner_id: i64, input: CitationInput) -> AppResult<Citation> {
+    with_db(&state, |db| {
+        let id = sources::cite(&db.conn, &owner_type, owner_id, &input)?;
+        sources::get_citation(&db.conn, id)
+    })
+}
+
+#[tauri::command]
+pub fn update_citation(state: State<'_, AppState>, id: i64, input: CitationInput) -> AppResult<Citation> {
+    with_db(&state, |db| {
+        sources::update_citation(&db.conn, id, &input)?;
+        sources::get_citation(&db.conn, id)
+    })
+}
+
+#[tauri::command]
+pub fn delete_citation(state: State<'_, AppState>, id: i64) -> AppResult<()> {
+    with_db(&state, |db| sources::delete_citation(&db.conn, id))
 }
 
 /// The report from the most recent import into the open tree, if any.

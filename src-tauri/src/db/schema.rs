@@ -151,6 +151,13 @@ pub const MIGRATIONS: &[&str] = &[
     ALTER TABLE media ADD COLUMN content_hash TEXT;
     CREATE INDEX idx_media_hash ON media(content_hash);
     "#,
+    // v6: citations keep what the source said and the date of the record
+    r#"
+    ALTER TABLE citation ADD COLUMN quote TEXT NOT NULL DEFAULT '';
+    ALTER TABLE citation ADD COLUMN date_text TEXT NOT NULL DEFAULT '';
+    CREATE INDEX idx_citation_owner ON citation(owner_type, owner_id);
+    CREATE INDEX idx_citation_source ON citation(source_id);
+    "#,
 ];
 
 pub const CURRENT_VERSION: i32 = MIGRATIONS.len() as i32;

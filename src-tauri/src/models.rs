@@ -132,6 +132,9 @@ pub struct PersonDetail {
     pub research: PersonResearch,
     /// Photos an import referenced for this person that have not been found yet.
     pub missing_photos: Vec<crate::db::missing_photos::MissingPhoto>,
+    /// Where the facts on this page came from: citations for the person, their facts and their marriages.
+    #[serde(default)]
+    pub citations: Vec<crate::db::sources::Citation>,
 }
 
 // ---------- research ("to find out") ----------
