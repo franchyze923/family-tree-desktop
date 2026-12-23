@@ -90,10 +90,10 @@ const PAGES: Page[] = [
 ];
 
 /** The first-run guide. Shows itself once; `open` forces it (Help button). */
-export function Guide({ open, onClose, onUpdateFound, notify }: { open: boolean; onClose: () => void; onUpdateFound: (u: UpdateInfo) => void; notify: (text: string) => void }) {
+export function Guide({ open, startAt = "start", onClose, onUpdateFound, notify }: { open: boolean; startAt?: "start" | "updates"; onClose: () => void; onUpdateFound: (u: UpdateInfo) => void; notify: (text: string) => void }) {
   const ctx: GuideContext = { onUpdateFound, notify };
   const [page, setPage] = useState(0);
-  useEffect(() => { if (open) setPage(0); }, [open]);
+  useEffect(() => { if (open) setPage(startAt === "updates" ? PAGES.length - 1 : 0); }, [open, startAt]);
   const last = page === PAGES.length - 1;
   const close = () => { markSeen(); onClose(); };
   return (

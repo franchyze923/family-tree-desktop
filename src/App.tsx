@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, UpdateInfo, AppSettings, errorText, TreeInfo } from "./lib/api";
+import { api, UpdateInfo, AppInfo, AppSettings, errorText, TreeInfo } from "./lib/api";
 import { Toast, ToastState } from "./components/ui";
 import { Welcome } from "./screens/Welcome";
 import { PeopleList } from "./screens/PeopleList";
@@ -20,7 +20,8 @@ export default function App() {
   const [tree, setTree] = useState<TreeInfo | null>(null);
   const [screen, setScreen] = useState<Screen>({ name: "people" });
   const [history, setHistory] = useState<Screen[]>([]);
-  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState<false | "start" | "updates">(false);
+  const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
@@ -38,6 +39,7 @@ export default function App() {
         try { setTree(await api.openTree(s.last_opened)); } catch { /* fall through to Welcome */ }
       }
     }).catch(onError);
+    api.appInfo().then(setAppInfo).catch(() => {});
     // Offline or GitHub unreachable: say nothing. The check is only a courtesy.
     api.checkForUpdates().then((u) => u && setUpdate(u)).catch(() => {});
   }, [onError]);
@@ -104,11 +106,11 @@ export default function App() {
           <button className="btn" onClick={backup}><Icon name="backup" /> Back up</button>
           <button className="btn" onClick={() => zoom(-0.1)} aria-label="Smaller text" disabled={settings.text_zoom <= 0.8}>A−</button>
           <button className="btn" onClick={() => zoom(0.1)} aria-label="Larger text" disabled={settings.text_zoom >= 2}>A+</button>
-          <button className="btn round" onClick={() => setGuideOpen(true)} aria-label="Help" title="Help: how this program works"><Icon name="help" size="1.35em" /></button>
+          <button className="btn round" onClick={() => setGuideOpen("start")} aria-label="Help" title="Help: how this program works"><Icon name="help" size="1.35em" /></button>
           <button className="btn" onClick={closeTree}>Close tree</button>
         </div>
       )}
-      <Guide open={guideOpen} onClose={() => setGuideOpen(false)} onUpdateFound={setUpdate} notify={notify} />
+      <Guide open={guideOpen !== false} startAt={guideOpen === "updates" ? "updates" : "start"} onClose={() => setGuideOpen(false)} onUpdateFound={setUpdate} notify={notify} />
       <div className="main">
         {!tree ? (
           <Welcome settings={settings} onOpened={opened} onError={onError} onUpdateFound={setUpdate} notify={notify} />
@@ -131,6 +133,11 @@ export default function App() {
         )}
       </div>
       <Toast toast={toast} onDismiss={() => setToast(null)} />
+      {appInfo && (
+        <button className="version-tag" onClick={() => setGuideOpen("updates")} title="The version of Family Tree you are using. Click to check for a newer one.">
+          Version {appInfo.version}
+        </button>
+      )}
     </div>
   );
 }
