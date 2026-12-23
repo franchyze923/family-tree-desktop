@@ -28,7 +28,7 @@ pub fn kind_of(url: &str) -> &'static str {
     }
 }
 
-fn normalise(url: &str) -> AppResult<String> {
+fn normalize(url: &str) -> AppResult<String> {
     let u = url.trim();
     if u.is_empty() {
         return Err(AppError::Invalid("Please paste the web address.".into()));
@@ -52,7 +52,7 @@ pub fn list_for(conn: &Connection, person_id: i64) -> AppResult<Vec<Link>> {
 
 /// Adds a link unless the person already has that exact address. Returns the link id.
 pub fn add(conn: &Connection, person_id: i64, url: &str, label: &str) -> AppResult<i64> {
-    let url = normalise(url)?;
+    let url = normalize(url)?;
     let existing: Option<i64> = conn
         .query_row("SELECT id FROM person_link WHERE person_id = ?1 AND url = ?2", params![person_id, url], |r| r.get(0))
         .ok();
@@ -81,7 +81,7 @@ mod tests {
     use crate::models::PersonInput;
 
     #[test]
-    fn links_are_typed_normalised_and_deduplicated() {
+    fn links_are_typed_normalized_and_deduplicated() {
         let db = test_db();
         let pid = people::create(&db.conn, &PersonInput { given_names: "Ann".into(), surname: "Lee".into(), ..Default::default() }).unwrap();
         let a = add(&db.conn, pid, "www.findagrave.com/memorial/123", "").unwrap();

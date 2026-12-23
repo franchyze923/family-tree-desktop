@@ -1,6 +1,6 @@
 /**
  * One drawn icon set, 1.75px strokes on a 24-unit grid, so buttons look the same on
- * Windows and macOS instead of each system's emoji. Icons inherit the text colour.
+ * Windows and macOS instead of each system's emoji. Icons inherit the text color.
  */
 import type { SVGProps } from "react";
 

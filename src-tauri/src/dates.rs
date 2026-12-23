@@ -54,7 +54,7 @@ pub struct ParsedDate {
     pub sort: Option<i64>,
     /// End of a "between" range.
     pub sort_end: Option<i64>,
-    /// Normalised, e.g. "about 12 Mar 1890". Falls back to `text`.
+    /// Normalized, e.g. "about 12 Mar 1890". Falls back to `text`.
     pub display: String,
 }
 

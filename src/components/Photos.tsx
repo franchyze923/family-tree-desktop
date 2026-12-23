@@ -9,7 +9,7 @@ import { DateHint } from "./PersonForm";
 
 export const PHOTO_FILTER = [{ name: "Photos", extensions: ["jpg", "jpeg", "png", "heic", "heif", "gif", "webp", "tif", "tiff", "bmp"] }];
 
-/** Pick one photo, attach it to the person and make it their profile photo. Returns the media id, or null if cancelled. */
+/** Pick one photo, attach it to the person and make it their profile photo. Returns the media id, or null if canceled. */
 export async function pickProfilePhoto(personId: number): Promise<number | null> {
   const picked = await open({ title: "Choose a photo", multiple: false, directory: false, filters: PHOTO_FILTER });
   if (!picked) return null;

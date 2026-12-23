@@ -33,7 +33,7 @@ chart are comfortably fine at that scale.
 - Events on people and families: birth, death, burial, marriage, divorce, residence, custom
 - Notes on people, families and events (plain text, large editor)
 - Photos: add from file, auto-rotate from EXIF, caption, link to one or more people, set as profile photo
-- Family view (FTM classic: person centre, parents above, spouse beside, children below)
+- Family view (FTM classic: person center, parents above, spouse beside, children below)
 - Pedigree chart (ancestors fanning out), zoom and pan, click a box to navigate
 - People list with search by name
 - Undo for the last several actions
@@ -133,14 +133,14 @@ and response. Undo is implemented in Rust as an inverse-operation stack.
   parents, spouses and children, facts, autosaving notes, remove with undo, text zoom.
   Headless-Chrome smoke test with a fake Tauri bridge.
 - **Done (2026-12-22, later):** tan/green theme and tree app icon. Hourglass tree chart
-  (SVG) with re-centre on click, generations and zoom. Photos: multi-select add, EXIF
+  (SVG) with re-center on click, generations and zoom. Photos: multi-select add, EXIF
   rotation, resized copy + thumbnail stored as blobs (schema v2 adds media.deleted_at),
   HEIC via `sips` on macOS, captions and dates, profile photo shown in lists, chips and
   chart boxes, remove with undo, save a copy.
 - **Done (2026-12-23):** missing photos listed on the person page with find-by-hand;
   first-run guide and Help button; visual pass: serif headings and names, tree chart with
-  curved branches, round portraits with silhouettes, generation-coloured frames, box
-  shadows and a gentle slide on re-centre; people list grouped by surname with sticky
+  curved branches, round portraits with silhouettes, generation-colored frames, box
+  shadows and a gentle slide on re-center; people list grouped by surname with sticky
   letters; recent trees as cards (name, people count, last changed) via `recent_trees`;
   one drawn SVG icon set (`Icons.tsx`) replacing emoji so Windows and macOS match.
 - **Done (2026-12-23, later):** sources and citations (schema v6 adds citation.quote and

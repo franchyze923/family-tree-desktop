@@ -33,8 +33,8 @@ function Portrait({ mediaId, clipId }: { mediaId: number | null; clipId: string 
   );
 }
 
-/** Frame colour by generation: deep green for the oldest row, light leaf green for the youngest. */
-function genColour(gen: number, minGen: number, maxGen: number): string {
+/** Frame color by generation: deep green for the oldest row, light leaf green for the youngest. */
+function genColor(gen: number, minGen: number, maxGen: number): string {
   const t = maxGen === minGen ? 0.5 : (gen - minGen) / (maxGen - minGen);
   const from = [47, 79, 43];    // #2f4f2b
   const to = [142, 178, 122];   // #8eb27a
@@ -71,7 +71,7 @@ export function TreeView({ focusId, refreshKey, onFocusChange, onOpenPerson, onE
   const layout = useMemo(() => (graph && effectiveFocus != null ? layoutTree(graph, effectiveFocus, gens, gens) : null), [graph, effectiveFocus, gens]);
   const zoom = ZOOMS[zoomIdx];
 
-  // Scroll so the focus box is centred whenever the chart changes: instantly the first
+  // Scroll so the focus box is centered whenever the chart changes: instantly the first
   // time, with a gentle slide after that (unless the system asks for no motion).
   const settled = useRef(false);
   useEffect(() => {
@@ -98,7 +98,7 @@ export function TreeView({ focusId, refreshKey, onFocusChange, onOpenPerson, onE
   return (
     <div className="tree-screen">
       <div className="tree-bar">
-        <span>Centred on <strong>{fullName(focusPerson)}</strong></span>
+        <span>Centered on <strong>{fullName(focusPerson)}</strong></span>
         <button className="btn" onClick={() => onOpenPerson(focusPerson.id)}>Open details</button>
         <span className="spacer" />
         <label className="muted">Generations
@@ -118,7 +118,7 @@ export function TreeView({ focusId, refreshKey, onFocusChange, onOpenPerson, onE
           height={layout.height * zoom}
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           role="img"
-          aria-label={`Family tree centred on ${fullName(focusPerson)}`}
+          aria-label={`Family tree centered on ${fullName(focusPerson)}`}
         >
           <defs>
             <filter id="box-shadow" x="-10%" y="-20%" width="120%" height="150%">
@@ -136,8 +136,8 @@ export function TreeView({ focusId, refreshKey, onFocusChange, onOpenPerson, onE
               tabIndex={0}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.focus ? onOpenPerson(b.person.id) : onFocusChange(b.person.id); } }}
             >
-              <title>{fullName(b.person)}{lifeSpan(b.person) ? `, ${lifeSpan(b.person)}` : ""}. {b.focus ? "Click to open details." : "Click to centre the tree here."}</title>
-              <rect width={BOX_W} height={BOX_H} rx={10} filter="url(#box-shadow)" style={b.focus ? undefined : { stroke: genColour(b.gen, minGen, maxGen) }} />
+              <title>{fullName(b.person)}{lifeSpan(b.person) ? `, ${lifeSpan(b.person)}` : ""}. {b.focus ? "Click to open details." : "Click to center the tree here."}</title>
+              <rect width={BOX_W} height={BOX_H} rx={10} filter="url(#box-shadow)" style={b.focus ? undefined : { stroke: genColor(b.gen, minGen, maxGen) }} />
               <Portrait mediaId={b.person.profile_media_id} clipId={`clip-${b.person.id}-${Math.round(b.x)}-${Math.round(b.y)}`} />
               <text className="name" x={TEXT_LEFT} y={27}>{shortName(b.person, 19)}</text>
               <text className="years" x={TEXT_LEFT} y={47}>{truncate(lifeSpan(b.person), 22)}</text>
@@ -146,7 +146,7 @@ export function TreeView({ focusId, refreshKey, onFocusChange, onOpenPerson, onE
         </svg>
         </div>
       </div>
-      <div className="tree-hint muted">Click a box to centre the tree on that person. Click the centre box to open their details.</div>
+      <div className="tree-hint muted">Click a box to center the tree on that person. Click the center box to open their details.</div>
     </div>
   );
 }

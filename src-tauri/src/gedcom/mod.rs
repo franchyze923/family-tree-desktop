@@ -89,7 +89,7 @@ impl ImportControl<'_> {
     fn report_with(&self, phase: &str, done: usize, total: usize, detail: impl Into<String>, spotted: usize, recent: &VecDeque<String>) {
         (self.progress)(ImportProgress { phase: phase.into(), done, total, detail: detail.into(), matched: None, spotted, recent: recent.iter().cloned().collect() });
     }
-    fn cancelled(&self) -> bool {
+    fn canceled(&self) -> bool {
         self.cancel.load(Ordering::Relaxed)
     }
 }
@@ -198,11 +198,11 @@ pub fn find_missing_photos(db: &Database, dir: &Path, control: &ImportControl) -
     let jobs: Vec<(usize, PathBuf)> = resolved.iter().enumerate().filter_map(|(i, (_, hit))| hit.as_ref().map(|(p, _)| (i, p.clone()))).collect();
     let mut results: Vec<Option<Result<(String, crate::media::ProcessedImage), String>>> = (0..total).map(|_| None).collect();
     let mut processed = 0usize;
-    let mut cancelled = false;
+    let mut canceled = false;
     let stop = AtomicBool::new(false);
     prepare_photos_parallel(jobs, &stop, |idx, result| {
-        if control.cancelled() {
-            cancelled = true;
+        if control.canceled() {
+            canceled = true;
             return false;
         }
         processed += 1;
@@ -217,8 +217,8 @@ pub fn find_missing_photos(db: &Database, dir: &Path, control: &ImportControl) -
         }
         true
     });
-    if cancelled {
-        return Err(cancelled_error());
+    if canceled {
+        return Err(canceled_error());
     }
     let tx = db.conn.unchecked_transaction()?;
     for (i, (m, hit)) in resolved.into_iter().enumerate() {
@@ -254,8 +254,8 @@ pub fn find_missing_photos(db: &Database, dir: &Path, control: &ImportControl) -
     Ok(report)
 }
 
-fn cancelled_error() -> AppError {
-    AppError::Invalid("Import cancelled. Nothing was added.".into())
+fn canceled_error() -> AppError {
+    AppError::Invalid("Import canceled. Nothing was added.".into())
 }
 
 type FileIndex = HashMap<String, Vec<PathBuf>>;
@@ -300,8 +300,8 @@ fn index_folder(dir: &Path, control: &ImportControl, wanted: &HashSet<String>) -
     let stop = AtomicBool::new(false);
     let mut outcome: AppResult<()> = Ok(());
     walk_parallel(dir, WALK_WORKERS, &stop, |folder, entries| {
-        if control.cancelled() {
-            outcome = Err(cancelled_error());
+        if control.canceled() {
+            outcome = Err(canceled_error());
             return false;
         }
         if control.skip_photos.load(Ordering::Relaxed) {
@@ -598,8 +598,8 @@ impl<'a> Importer<'a> {
         let total = people.len();
         for (i, r) in people.into_iter().enumerate() {
             if i % 50 == 0 {
-                if self.control.cancelled() {
-                    return Err(cancelled_error());
+                if self.control.canceled() {
+                    return Err(canceled_error());
                 }
                 self.control.report("people", i, total, format!("Adding people: {i} of {total}"));
             }
@@ -611,8 +611,8 @@ impl<'a> Importer<'a> {
         let total = fams.len();
         for (i, r) in fams.into_iter().enumerate() {
             if i % 50 == 0 {
-                if self.control.cancelled() {
-                    return Err(cancelled_error());
+                if self.control.canceled() {
+                    return Err(canceled_error());
                 }
                 self.control.report("families", i, total, format!("Linking families: {i} of {total}"));
             }
@@ -985,14 +985,14 @@ impl<'a> Importer<'a> {
         let mut done_flags = vec![false; total];
         let mut recent: VecDeque<String> = VecDeque::new();
         let mut processed = 0usize;
-        let mut cancelled = false;
+        let mut canceled = false;
         let mut skipped = false;
         let mut results: Vec<Option<Result<(String, crate::media::ProcessedImage), String>>> = (0..total).map(|_| None).collect();
         let stop = AtomicBool::new(false);
         let control = self.control;
         prepare_photos_parallel(jobs, &stop, |idx, result| {
-            if control.cancelled() {
-                cancelled = true;
+            if control.canceled() {
+                canceled = true;
                 return false;
             }
             if control.skip_photos.load(Ordering::Relaxed) {
@@ -1012,8 +1012,8 @@ impl<'a> Importer<'a> {
             }
             true
         });
-        if cancelled {
-            return Err(cancelled_error());
+        if canceled {
+            return Err(canceled_error());
         }
         if skipped {
             let left = items.iter().enumerate().filter(|(i, (_, hit))| hit.is_some() && !done_flags[*i]).count();
@@ -1402,7 +1402,7 @@ mod tests {
         });
         assert_eq!(seen.len(), expected);
         assert_eq!(folders, 1 + 6 + 30, "root + a* + a*/b*");
-        // Early stop is honoured.
+        // Early stop is honored.
         let mut calls = 0;
         let stop = AtomicBool::new(false);
         walk_parallel(&dir, 8, &stop, |_, _| { calls += 1; calls < 3 });
@@ -1441,8 +1441,8 @@ mod tests {
         let db2 = test_db();
         let yes = AtomicBool::new(true);
         let ctl = ImportControl { progress: &record, cancel: &yes, skip_photos: &no };
-        let err = import_text(&db2, SAMPLE, None, None, &ctl).err().expect("cancelled");
-        assert!(err.to_string().contains("cancelled"));
+        let err = import_text(&db2, SAMPLE, None, None, &ctl).err().expect("canceled");
+        assert!(err.to_string().contains("canceled"));
         assert_eq!(people::list(&db2.conn, "").unwrap().len(), 0, "rolled back");
     }
 

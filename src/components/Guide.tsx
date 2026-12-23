@@ -69,7 +69,7 @@ const PAGES: Page[] = [
       <>
         <ul>
           <li><strong>People</strong> lists everyone. Click a name to open them; click the little circle to give them a photo.</li>
-          <li><strong>Tree</strong> draws the family around one person. Click any box to move the centre.</li>
+          <li><strong>Tree</strong> draws the family around one person. Click any box to move the center.</li>
           <li><strong>To find out</strong> lists what is still missing, such as a burial place, so you know what to research next.</li>
           <li><strong>Sources</strong> keeps track of where facts came from. Under any fact, <em>Add a source</em> records the census, certificate or letter that proves it.</li>
           <li><strong>A−</strong> and <strong>A+</strong> make the text smaller or larger everywhere.</li>

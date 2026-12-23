@@ -133,7 +133,7 @@ function buildAnc(ix: Index, id: number, depth: number, maxUp: number, seen: Set
   return { id, parents, width };
 }
 
-/** Places this node's parents (not the node itself) centred above `centerX`. */
+/** Places this node's parents (not the node itself) centered above `centerX`. */
 function placeAncParents(ix: Index, node: AncNode, centerX: number, gen: number, out: ChartLayout) {
   if (node.parents.length === 0) return;
   const total = sum(node.parents.map((p) => p.width)) + (node.parents.length - 1) * H_GAP;
@@ -171,7 +171,7 @@ export function layoutTree(graph: TreeGraph, focusId: number, up: number, down: 
   const personX = placeDesc(ix, desc, x0, 0, out, focusId);
   placeAncParents(ix, anc, personX + BOX_W / 2, 0, out);
 
-  // Normalise to positive coordinates with padding.
+  // Normalize to positive coordinates with padding.
   const minX = Math.min(...out.boxes.map((b) => b.x));
   const minY = Math.min(...out.boxes.map((b) => b.y));
   const dx = PAD - minX;

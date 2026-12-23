@@ -16,7 +16,7 @@ See [docs/PLAN.md](docs/PLAN.md) for the decisions, scope and data model.
 - **People** with names, nicknames, maiden names, living/deceased, fuzzy dates
   ("about 1890", "between 1910 and 1920"), places, facts and free-text notes.
 - **Families**: parents, spouses (multiple marriages), children (biological, adopted,
-  step, foster), with an interactive tree chart you re-centre by clicking.
+  step, foster), with an interactive tree chart you re-center by clicking.
 - **Photos** stored inside the tree: click the initial circle on a person or in the
   people list to set a profile photo; captions, dates, viewer, remove with undo,
   save a copy out. Resized to 2400 px on the long side plus a thumbnail.
