@@ -2,8 +2,8 @@
 // Pure functions, no DOM. Coordinates are in SVG units; boxes are placed by top-left corner.
 import type { GraphFamily, PersonSummary, TreeGraph } from "./api";
 
-export const BOX_W = 216;
-export const BOX_H = 62;
+export const BOX_W = 250;
+export const BOX_H = 78;
 export const H_GAP = 28;      // between sibling subtrees
 export const SPOUSE_GAP = 22; // between a person and their spouse
 export const V_GAP = 76;      // between generation rows

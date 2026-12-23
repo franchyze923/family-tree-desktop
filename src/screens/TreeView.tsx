@@ -1,14 +1,58 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fullName, lifeSpan, PersonSummary, shortName, TreeGraph, treeGraph } from "../lib/api";
+import { fullName, lifeSpan, PersonSummary, TreeGraph, treeGraph } from "../lib/api";
 import { BOX_H, BOX_W, layoutTree } from "../lib/layout";
 import { usePhotoUrl } from "../lib/photos";
 
 const ZOOMS = [0.5, 0.65, 0.8, 1, 1.25, 1.5];
 
-const PHOTO_D = 44;
-const PHOTO_X = 10;
+const BAR_W = 5;              // colored strip on the left edge of a card
+const PHOTO_D = 48;
+const PHOTO_X = BAR_W + 11;
 const PHOTO_CX = PHOTO_X + PHOTO_D / 2;
-const TEXT_LEFT = PHOTO_X + PHOTO_D + 9;
+const TEXT_LEFT = PHOTO_X + PHOTO_D + 11;
+const TEXT_W = BOX_W - TEXT_LEFT - 12;
+
+// ---------- fitting text into a card ----------
+// Names shrink a little before they are shortened, so most fit whole. Measured with a
+// canvas in the same fonts the SVG uses.
+const measureCache = new Map<string, number>();
+let measureCtx: CanvasRenderingContext2D | null = null;
+function textWidth(text: string, font: string): number {
+  const key = `${font}|${text}`;
+  const hit = measureCache.get(key);
+  if (hit != null) return hit;
+  if (!measureCtx) measureCtx = document.createElement("canvas").getContext("2d");
+  if (!measureCtx) return text.length * 8;
+  measureCtx.font = font;
+  const w = measureCtx.measureText(text).width;
+  measureCache.set(key, w);
+  return w;
+}
+interface Fitted { text: string; size: number }
+function fit(candidates: string[], maxW: number, family: string, weight: number, size: number, minSize: number): Fitted {
+  const font = (s: number) => `${weight} ${s}px ${family}`;
+  for (const text of candidates) {
+    for (let s = size; s >= minSize; s -= 0.5) if (textWidth(text, font(s)) <= maxW) return { text, size: s };
+  }
+  let t = candidates[candidates.length - 1] ?? "";
+  while (t.length > 1 && textWidth(`${t}…`, font(minSize)) > maxW) t = t.slice(0, -1).trimEnd();
+  return { text: `${t}…`, size: minSize };
+}
+/** "Mary Elizabeth Katherine" → also tries "Mary E. K." and "Mary". */
+function givenCandidates(given: string): string[] {
+  const parts = given.trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return [given.trim()];
+  const initials = parts.slice(1).map((w) => `${w[0]}.`).join(" ");
+  return [given.trim(), `${parts[0]} ${initials}`, parts[0]];
+}
+function useFonts() {
+  return useMemo(() => {
+    const root = getComputedStyle(document.documentElement);
+    const serif = root.getPropertyValue("--serif").trim() || "Georgia, serif";
+    const sans = getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
+    return { serif, sans };
+  }, []);
+}
 
 /** Round portrait with a thin cream ring; a quiet silhouette when there is no photo. */
 function Portrait({ mediaId, clipId }: { mediaId: number | null; clipId: string }) {
@@ -33,20 +77,7 @@ function Portrait({ mediaId, clipId }: { mediaId: number | null; clipId: string 
   );
 }
 
-/** Frame color by generation: deep green for the oldest row, light leaf green for the youngest. */
-function genColor(gen: number, minGen: number, maxGen: number): string {
-  const t = maxGen === minGen ? 0.5 : (gen - minGen) / (maxGen - minGen);
-  const from = [47, 79, 43];    // #2f4f2b
-  const to = [142, 178, 122];   // #8eb27a
-  const c = from.map((f, i) => Math.round(f + (to[i] - f) * t));
-  return `rgb(${c[0]} ${c[1]} ${c[2]})`;
-}
-
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-function truncate(s: string, max: number) {
-  return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s;
-}
 
 export function TreeView({ focusId, refreshKey, onFocusChange, onOpenPerson, onError }: {
   focusId: number | null;
@@ -58,6 +89,7 @@ export function TreeView({ focusId, refreshKey, onFocusChange, onOpenPerson, onE
   const [graph, setGraph] = useState<TreeGraph | null>(null);
   const [gens, setGens] = useState(3);
   const [zoomIdx, setZoomIdx] = useState(3);
+  const fonts = useFonts();
   const scroller = useRef<HTMLDivElement>(null);
 
   useEffect(() => { treeGraph().then(setGraph).catch(onError); }, [refreshKey, onError]);
@@ -83,12 +115,6 @@ export function TreeView({ focusId, refreshKey, onFocusChange, onOpenPerson, onE
     el.scrollTo({ left: fx - el.clientWidth / 2, top: fy - el.clientHeight / 2, behavior });
     settled.current = true;
   }, [layout, zoom]);
-
-  const [minGen, maxGen] = useMemo(() => {
-    if (!layout) return [0, 0];
-    const gs = layout.boxes.map((b) => b.gen);
-    return [Math.min(...gs), Math.max(...gs)];
-  }, [layout]);
 
   const focusPerson: PersonSummary | undefined = graph?.people.find((p) => p.id === effectiveFocus);
 
@@ -121,9 +147,10 @@ export function TreeView({ focusId, refreshKey, onFocusChange, onOpenPerson, onE
           aria-label={`Family tree centered on ${fullName(focusPerson)}`}
         >
           <defs>
-            <filter id="box-shadow" x="-10%" y="-20%" width="120%" height="150%">
-              <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#4a3a22" floodOpacity="0.22" />
+            <filter id="box-shadow" x="-10%" y="-20%" width="120%" height="160%">
+              <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#4a3a22" floodOpacity="0.13" />
             </filter>
+            <clipPath id="card-clip" clipPathUnits="userSpaceOnUse"><rect width={BOX_W} height={BOX_H} rx={14} /></clipPath>
           </defs>
           {layout.lines.map((l, i) => <path key={i} d={l.d} className={`tree-line ${l.kind}`} />)}
           {layout.boxes.map((b) => (
@@ -137,10 +164,28 @@ export function TreeView({ focusId, refreshKey, onFocusChange, onOpenPerson, onE
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.focus ? onOpenPerson(b.person.id) : onFocusChange(b.person.id); } }}
             >
               <title>{fullName(b.person)}{lifeSpan(b.person) ? `, ${lifeSpan(b.person)}` : ""}. {b.focus ? "Click to open details." : "Click to center the tree here."}</title>
-              <rect width={BOX_W} height={BOX_H} rx={10} filter="url(#box-shadow)" style={b.focus ? undefined : { stroke: genColor(b.gen, minGen, maxGen) }} />
+              {b.focus && <rect className="halo" x={-5} y={-5} width={BOX_W + 10} height={BOX_H + 10} rx={19} />}
+              <rect className="card" width={BOX_W} height={BOX_H} rx={14} filter="url(#box-shadow)" />
+              <rect className="bar" width={BAR_W} height={BOX_H} clipPath="url(#card-clip)" />
               <Portrait mediaId={b.person.profile_media_id} clipId={`clip-${b.person.id}-${Math.round(b.x)}-${Math.round(b.y)}`} />
-              <text className="name" x={TEXT_LEFT} y={27}>{shortName(b.person, 19)}</text>
-              <text className="years" x={TEXT_LEFT} y={47}>{truncate(lifeSpan(b.person), 22)}</text>
+              {(() => {
+                const given = fit(givenCandidates(b.person.given_names), TEXT_W, fonts.serif, 500, 15, 12.5);
+                const surname = fit([b.person.surname.trim()], TEXT_W, fonts.serif, 700, 16, 12.5);
+                const years = fit([lifeSpan(b.person)], TEXT_W, fonts.sans, 400, 12.5, 11);
+                const oneLine = !b.person.given_names.trim() || !b.person.surname.trim();
+                return oneLine ? (
+                  <>
+                    <text className="name surname" x={TEXT_LEFT} y={34} style={{ fontSize: surname.size }}>{(b.person.given_names.trim() ? given : surname).text}</text>
+                    <text className="years" x={TEXT_LEFT} y={55} style={{ fontSize: years.size }}>{years.text}</text>
+                  </>
+                ) : (
+                  <>
+                    <text className="name given" x={TEXT_LEFT} y={26} style={{ fontSize: given.size }}>{given.text}</text>
+                    <text className="name surname" x={TEXT_LEFT} y={45} style={{ fontSize: surname.size }}>{surname.text}</text>
+                    <text className="years" x={TEXT_LEFT} y={64} style={{ fontSize: years.size }}>{years.text}</text>
+                  </>
+                );
+              })()}
             </g>
           ))}
         </svg>

@@ -118,7 +118,7 @@ export default function App() {
           <button className="btn" onClick={() => showTree(screen.name === "person" ? screen.id : screen.name === "family" ? screen.focusId : null)} aria-current={screen.name === "tree"}><Icon name="tree" /> Tree</button>
           <button className="btn" onClick={() => go({ name: "research" })} aria-current={screen.name === "research"}><Icon name="search" /> To find out</button>
           <button className="btn" onClick={() => go({ name: "sources" })} aria-current={screen.name === "sources"}><Icon name="book" /> Sources</button>
-          <button className="btn" onClick={backup}><Icon name="backup" /> Back up</button>
+          <button className="btn" onClick={backup} title="Save a dated copy of the tree file"><Icon name="backup" /><span className="label"> Back up</span></button>
           <button className="btn" onClick={() => zoom(-0.1)} aria-label="Smaller text" disabled={settings.text_zoom <= 0.8}>A−</button>
           <button className="btn" onClick={() => zoom(0.1)} aria-label="Larger text" disabled={settings.text_zoom >= 2}>A+</button>
           <button className="btn round" onClick={() => setGuideOpen("start")} aria-label="Help" title="Help: how this program works"><Icon name="help" size="1.35em" /></button>

@@ -173,6 +173,12 @@ and response. Undo is implemented in Rust as an inverse-operation stack.
   `home_person` in the tree file, set with "Make home person" on the person page), else
   the last person viewed (`last_viewed`, noted on every person/family visit), else the
   first person by surname with a spouse or children. Empty trees still open on the list.
+- **Done (2026-12-24):** tree chart redesign: light cards (250×78) with a sex-colored edge
+  strip, soft shadow, two-line names (given / SURNAME) sized to fit by canvas measurement
+  before any ellipsis (TreeView `fit`, `givenCandidates`), thinner connectors, no grid
+  paper, halo on the focus card. Family view: fixed-width middle column, names wrap at
+  word boundaries, portrait stacks above the name in narrow cards (container query),
+  toolbar trimmed at 1120 px and 990 px so it never wraps at the 900 px minimum.
 - **Next:** Windows pass, proper undo stack, printing (pedigree chart, family group sheet).
 
 ## Open items
