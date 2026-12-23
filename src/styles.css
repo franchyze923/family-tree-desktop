@@ -454,7 +454,8 @@ dialog.wide { width: min(70rem, 94vw); }
 @media print { .version-tag, .update-banner { display: none; } }
 
 /* Family view: one couple, parents above, children below */
-.family-screen { max-width: 1100px; margin: 0 auto; padding: 1rem 1.2rem 2.5rem; }
+.family-screen { flex: 1; min-width: 0; overflow: auto; padding: 1rem 1.2rem 2.5rem; }
+.family-screen > * { max-width: 1100px; margin-left: auto; margin-right: auto; }
 .family-couple { display: grid; grid-template-columns: 1fr minmax(10rem, auto) 1fr; gap: 1rem; align-items: stretch; }
 .family-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.9rem 1.1rem 1rem; display: flex; flex-direction: column; gap: 0.75rem; min-height: 11rem; border-top: 4px solid var(--unknown); }
 .family-card.male { border-top-color: var(--male); }
