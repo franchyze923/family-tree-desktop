@@ -239,7 +239,8 @@ dialog::backdrop { background: rgba(30, 30, 30, 0.45); }
 .tree-box .silhouette { pointer-events: none; }
 .tree-box .silhouette circle:first-child { fill: rgba(255, 250, 240, 0.7); stroke: rgba(122, 82, 48, 0.25); stroke-width: 1.5; }
 .tree-box .silhouette circle + circle, .tree-box .silhouette path { fill: rgba(107, 100, 86, 0.35); stroke: none; }
-.tree-hint { padding: 0.4rem 1rem; background: var(--bg-soft); border-top: 1px solid var(--line); font-size: 0.9rem; }
+/* Tall enough for the version pill (1.7rem + 0.55rem each side) to sit centered in it. */
+.tree-hint { box-sizing: border-box; min-height: 2.8rem; display: flex; align-items: center; padding: 0.3rem 9rem 0.3rem 1rem; background: var(--bg-soft); border-top: 1px solid var(--line); font-size: 0.9rem; }
 
 /* Clickable profile circle */
 .avatar-btn { position: relative; border: none; background: none; padding: 0; cursor: pointer; border-radius: 50%; line-height: 0; flex-shrink: 0; }
