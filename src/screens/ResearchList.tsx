@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Icon } from "../components/Icons";
 import { fullName, lifeSpan, Gap, research, ResearchReport, ResearchRow } from "../lib/api";
-import { Avatar, Dialog } from "../components/ui";
+import { Avatar, Dialog, Hint } from "../components/ui";
+import { Icon } from "../components/Icons";
 
 const SURNAME_ANY = "";
 
@@ -75,11 +75,10 @@ export function ResearchList({ onOpenPerson, onError }: {
             {surnames.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </label>
-        <label title={PLACE_HELP}>Place
-          <input value={place} onChange={(e) => setPlace(e.target.value)} placeholder="e.g. Boston, to plan a trip" title={PLACE_HELP} aria-describedby="place-help" />
-          <span className="help-dot" aria-hidden="true"><Icon name="help" size="1.05em" /></span>
-          <span id="place-help" className="sr-only">{PLACE_HELP}</span>
+        <label>Place
+          <input value={place} onChange={(e) => setPlace(e.target.value)} placeholder="e.g. Boston, to plan a trip" title={PLACE_HELP} />
         </label>
+        <Hint text={PLACE_HELP} />
       </div>
 
       {rows.length === 0 ? (

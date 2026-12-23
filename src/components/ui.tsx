@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { usePhotoUrl } from "../lib/photos";
 import { Icon } from "./Icons";
 
@@ -62,5 +62,28 @@ export function Toast({ toast, onDismiss }: { toast: ToastState | null; onDismis
       {toast.action && <button className="btn link" onClick={() => { toast.action!.run(); onDismiss(); }}>{toast.action.label}</button>}
       <button className="btn link" onClick={onDismiss} aria-label="Dismiss"><Icon name="close" /></button>
     </div>
+  );
+}
+
+
+/** A small question mark that shows an explanation on hover or focus, and stays open when clicked. */
+export function Hint({ text, label = "What is this for?" }: { text: string; label?: string }) {
+  const [pinned, setPinned] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!pinned) return;
+    const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setPinned(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setPinned(false); };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [pinned]);
+  return (
+    <span ref={ref} className={`hint ${pinned ? "pinned" : ""}`}>
+      <button type="button" className="hint-btn" aria-label={label} aria-expanded={pinned} onClick={() => setPinned((p) => !p)}>
+        <Icon name="help" size="1.05em" />
+      </button>
+      <span className="hint-bubble" role="tooltip">{text}</span>
+    </span>
   );
 }

@@ -156,7 +156,11 @@ console.log('robert gaps after dismiss:', await page.$$eval('.research-strip .ga
 await page.type('textarea.notes.short', 'Try the county office next.');
 await clickText('.toolbar .btn', 'To find out');
 await page.waitForSelector('.research-rows');
+await page.hover('.filters .hint-btn');
+await page.waitForFunction(() => getComputedStyle(document.querySelector('.hint-bubble')).display === 'block');
+console.log('hint bubble on hover:', await page.$eval('.hint-bubble', e => e.textContent.slice(0, 40)));
 await shot('6c-to-find-out');
+await page.mouse.move(5, 5);
 console.log('research head:', await page.$eval('.research-head .muted', e => e.textContent));
 await page.select('.research .filters select', 'burial_place');
 console.log('burial-only rows:', await page.$$eval('.research-rows li .name', els => els.map(e => e.textContent)));
