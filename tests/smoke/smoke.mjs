@@ -28,6 +28,9 @@ console.log('guide remembered as seen:', await page.evaluate(() => localStorage.
 const type = async (id, text) => { await page.click(`#${id}`); await page.type(`#${id}`, text); };
 
 await page.waitForSelector('.welcome'); await shot('1-welcome');
+// Recently opened: "Show in Finder" reveals the file; a missing file's link is disabled
+console.log('reveal links:', await page.$$eval('.recent-item .reveal', es => es.map(e => e.textContent.trim() + (e.disabled ? ' (disabled)' : ''))));
+await page.click('.recent-item .reveal:not([disabled])'); console.log('revealed:', await page.evaluate(() => window.__MOCK_STATE__.revealed));
 await clickText('button', 'Start a new family tree');
 await page.waitForSelector('.search input'); await shot('2-empty-people');
 

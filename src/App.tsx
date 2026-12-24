@@ -14,6 +14,8 @@ import { Guide } from "./components/Guide";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { TreeLogo } from "./components/TreeLogo";
 import { Icon } from "./components/Icons";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { fileManager } from "./lib/platform";
 
 type Screen = { name: "people" } | { name: "person"; id: number; gap?: Gap | null } | { name: "tree"; focusId: number | null } | { name: "family"; focusId: number } | { name: "research" } | { name: "sources" } | { name: "print"; kind: PrintKind; focusId: number; familyId: number | null };
 
@@ -96,7 +98,7 @@ export default function App() {
   };
 
   const backup = async () => {
-    try { const p = await api.makeBackup(); setToast({ text: `Backup saved to ${p}`, kind: "info" }); } catch (e) { onError(e); }
+    try { const p = await api.makeBackup(); setToast({ text: `Backup saved to ${p}`, kind: "info", action: { label: `Show in ${fileManager}`, run: () => revealItemInDir(p).catch(onError) } }); } catch (e) { onError(e); }
   };
 
   const personDeleted = (id: number, name: string) => {

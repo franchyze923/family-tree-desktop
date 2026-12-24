@@ -107,6 +107,7 @@
     skip_update: ({ version }) => (state.settings.skip_version = version, state.settings),
     set_check_updates: ({ enabled }) => (state.settings.check_updates = enabled, state.settings),
     'plugin:opener|open_url': ({ url }) => { state.opened.push(url); return null; },
+    'plugin:opener|reveal_item_in_dir': ({ paths }) => { (state.revealed ??= []).push(...paths); return null; },
     add_link: ({ personId, url, label }) => { let u = url.trim(); if (!u) throw 'Please paste the web address.'; if (!u.includes('://')) u = 'https://' + u; if (!state.links.some(l => l.person_id === personId && l.url === u)) state.links.push({ id: nextId++, person_id: personId, kind: kindOf(u), label: label ?? '', url: u }); return detail(personId); },
     delete_link: ({ id }) => { const l = state.links.find(l => l.id === id); state.links = state.links.filter(x => x.id !== id); return detail(l.person_id); },
     list_sources: ({ query }) => state.sources.filter(s => !query || s.title.toLowerCase().includes(query.toLowerCase())).map(sourceOut),

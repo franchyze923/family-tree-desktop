@@ -1,6 +1,8 @@
 import type { UpdateInfo } from "../lib/api";
 import { useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { fileManager } from "../lib/platform";
 import { api, AppSettings, RecentTree, TreeInfo } from "../lib/api";
 import { Icon } from "../components/Icons";
 import { TreeLogo } from "../components/TreeLogo";
@@ -68,14 +70,19 @@ export function Welcome({ settings, onOpened, onError, onUpdateFound, notify }: 
             <h2>Recently opened</h2>
             <div className="recent-cards">
               {recent.map((r) => (
-                <button key={r.path} className={`recent-card ${r.exists ? "" : "missing"}`} onClick={() => openRecent(r.path)} title={r.path}>
-                  <TreeLogo size={44} />
-                  <span className="card-text">
-                    <span className="card-name">{r.name}</span>
-                    <span className="card-meta">{cardMeta(r)}</span>
-                    <span className="path">{folderOf(r.path)}</span>
-                  </span>
-                </button>
+                <div key={r.path} className="recent-item">
+                  <button className={`recent-card ${r.exists ? "" : "missing"}`} onClick={() => openRecent(r.path)} title={r.path}>
+                    <TreeLogo size={44} />
+                    <span className="card-text">
+                      <span className="card-name">{r.name}</span>
+                      <span className="card-meta">{cardMeta(r)}</span>
+                      <span className="path">{folderOf(r.path)}</span>
+                    </span>
+                  </button>
+                  <button className="btn link reveal" disabled={!r.exists} onClick={() => revealItemInDir(r.path).catch(onError)} title={r.exists ? `Open the folder that holds this file, with the file selected` : "The file is not where it was, so there is nothing to show"}>
+                    <Icon name="folder" size="1em" /> Show in {fileManager}
+                  </button>
+                </div>
               ))}
             </div>
           </div>

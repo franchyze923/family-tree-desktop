@@ -19,6 +19,8 @@ See [docs/PLAN.md](docs/PLAN.md) for the decisions, scope and data model.
   step, foster), with a Legacy-style family view (couple side by side, parents above,
   children below, each child's age or age at death) and an interactive tree chart you
   re-center by clicking.
+- **Recently opened** list on the start screen, each with "Show in Finder" (or File
+  Explorer on Windows) to find the file itself; the Back up message offers the same.
 - **Printing**: a family group sheet (couple, facts, children with their spouses) and a
   four-generation pedigree chart, previewed on screen and sent to the system print
   window, where "Save as PDF" is an option too.

@@ -116,6 +116,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .recent-card .card-meta { color: var(--ink); font-size: 0.92rem; }
 .recent-card .path { color: var(--muted); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent-card.missing { opacity: 0.6; }
+.recent-item { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.recent-item .reveal { align-self: flex-start; font-size: 0.9rem; display: inline-flex; align-items: center; gap: 0.3rem; }
+.recent-item .reveal:disabled { text-decoration: none; }
 .recent-card.missing svg { filter: grayscale(1); }
 
 /* People list */
