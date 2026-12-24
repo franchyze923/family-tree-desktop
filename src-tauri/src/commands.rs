@@ -16,6 +16,13 @@ use crate::models::{Event, EventInput, Family, MediaInfo, Person, PersonDetail, 
 use crate::settings::{self, AppSettings};
 use crate::db::sources::{self, Citation, CitationInput, Source, SourceInput, SourceUse};
 
+/// Opens the system print dialog for what is on screen. `window.print()` is a no-op inside
+/// WKWebView on macOS, so the frontend asks for this instead; Windows runs the same JS underneath.
+#[tauri::command]
+pub fn print_page(window: tauri::WebviewWindow) -> AppResult<()> {
+    window.print().map_err(|e| AppError::Other(format!("Could not open the print dialog: {e}")))
+}
+
 #[derive(Default)]
 pub struct AppState {
     pub db: Mutex<Option<Database>>,

@@ -17,8 +17,9 @@ type Picker =
   | { kind: "spouse" }
   | { kind: "child"; familyId: number | null; otherParent: PersonSummary | null };
 
-export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onShowFamily, isHome, onSetHome, onDeleted, onChanged, onError, notify }: {
+export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onShowFamily, onPrint, isHome, onSetHome, onDeleted, onChanged, onError, notify }: {
   onShowFamily: (id: number) => void;
+  onPrint: (id: number) => void;
   isHome: boolean;
   onSetHome: (id: number | null) => void;
   id: number;
@@ -197,6 +198,7 @@ export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onShowFamil
         <div className="actions">
           <button className="btn" onClick={() => onShowFamily(id)} title="This person with their spouse, parents and children"><Icon name="family" /> Family</button>
           <button className="btn" onClick={() => onShowTree(id)}><Icon name="tree" /> Show in tree</button>
+          <button className="btn" onClick={() => onPrint(id)} title="A family group sheet for this person, their spouse and children"><Icon name="print" /> Print</button>
           <button className="btn" onClick={startEdit}><Icon name="edit" /> Edit</button>
           <button className={`btn${isHome ? " on" : ""}`} onClick={() => onSetHome(isHome ? null : id)} aria-pressed={isHome} title={isHome ? "The tree opens on this person's family. Click to stop that." : "Open the tree on this person's family every time"}><Icon name="home" /> {isHome ? "Home person" : "Make home person"}</button>
           <button className="btn danger" onClick={() => setConfirmDelete(true)}>Remove</button>

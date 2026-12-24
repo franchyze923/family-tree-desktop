@@ -3,11 +3,13 @@
   let nextId = 1;
   const state = { tree: null, people: [], events: [], families: [], settings: { recent_files: ['/Users/test/Documents/Family Tree/Our Family.ftree', '/Users/test/Desktop/Old copy.ftree'], last_opened: null, text_zoom: 1.0, check_updates: true, skip_version: '' } };
   const now = () => new Date().toISOString();
+  // Year-only sort key, like the backend's YYYYMMDD with unknown month and day.
+  const sortKey = (text) => { const m = /(\d{4})/.exec(text ?? ''); return m ? Number(m[1]) * 10000 : null; };
   const summary = (p) => {
     const b = state.events.find(e => e.owner_type === 'person' && e.owner_id === p.id && e.kind === 'birth');
     const d = state.events.find(e => e.owner_type === 'person' && e.owner_id === p.id && e.kind === 'death');
     return { id: p.id, given_names: p.given_names, surname: p.surname, sex: p.sex, is_living: p.is_living, profile_media_id: p.profile_media_id ?? null,
-      birth_display: b?.date_text ?? '', birth_sort: null, death_display: d?.date_text ?? '', death_sort: null };
+      birth_display: b?.date_text ?? '', birth_sort: sortKey(b?.date_text), death_display: d?.date_text ?? '', death_sort: sortKey(d?.date_text) };
   };
   const fam = (f) => ({ id: f.id, partner1: f.p1 ? summary(state.people.find(p => p.id === f.p1)) : null, partner2: f.p2 ? summary(state.people.find(p => p.id === f.p2)) : null,
     children: f.children.map(cid => ({ person: summary(state.people.find(p => p.id === cid)), relationship: 'biological', sort_order: 0 })), events: state.events.filter(e => e.owner_type === 'family' && e.owner_id === f.id), notes: '' });
@@ -100,6 +102,7 @@
     set_home_person: ({ id }) => { state.home = id; return treeInfo(); },
     note_viewed: ({ id }) => { state.lastViewed = id; return null; },
     app_info: () => ({ version: '0.1.0', releases_page: 'https://example.test/releases' }),
+    print_page: () => { state.printed = (state.printed ?? 0) + 1; return null; },
     check_for_updates: ({ force }) => (!force && state.settings.skip_version === '0.2.0') ? null : { current: '0.1.0', latest: '0.2.0', page_url: 'https://example.test/releases/tag/v0.2.0', download_url: 'https://example.test/Family-Tree-0.2.0.dmg', notes: 'Search fixed.', published: '2026-12-24T10:00:00Z' },
     skip_update: ({ version }) => (state.settings.skip_version = version, state.settings),
     set_check_updates: ({ enabled }) => (state.settings.check_updates = enabled, state.settings),

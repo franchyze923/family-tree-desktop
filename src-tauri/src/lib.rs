@@ -30,6 +30,7 @@ pub fn run() {
             commands::recent_trees,
             commands::set_text_zoom,
             commands::app_info,
+            commands::print_page,
             commands::set_home_person,
             commands::note_viewed,
             commands::check_for_updates,

@@ -17,7 +17,11 @@ See [docs/PLAN.md](docs/PLAN.md) for the decisions, scope and data model.
   ("about 1890", "between 1910 and 1920"), places, facts and free-text notes.
 - **Families**: parents, spouses (multiple marriages), children (biological, adopted,
   step, foster), with a Legacy-style family view (couple side by side, parents above,
-  children below) and an interactive tree chart you re-center by clicking.
+  children below, each child's age or age at death) and an interactive tree chart you
+  re-center by clicking.
+- **Printing**: a family group sheet (couple, facts, children with their spouses) and a
+  four-generation pedigree chart, previewed on screen and sent to the system print
+  window, where "Save as PDF" is an option too.
 - **Photos** stored inside the tree: click the initial circle on a person or in the
   people list to set a profile photo; captions, dates, viewer, remove with undo,
   save a copy out. Resized to 2400 px on the long side plus a thumbnail.

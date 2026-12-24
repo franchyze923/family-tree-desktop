@@ -8,13 +8,14 @@ import { TreeView } from "./screens/TreeView";
 import { FamilyView } from "./screens/FamilyView";
 import { ResearchList } from "./screens/ResearchList";
 import { SourcesList } from "./screens/SourcesList";
+import { PrintSheet, PrintKind } from "./screens/PrintSheet";
 import { Gap } from "./lib/api";
 import { Guide } from "./components/Guide";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { TreeLogo } from "./components/TreeLogo";
 import { Icon } from "./components/Icons";
 
-type Screen = { name: "people" } | { name: "person"; id: number; gap?: Gap | null } | { name: "tree"; focusId: number | null } | { name: "family"; focusId: number } | { name: "research" } | { name: "sources" };
+type Screen = { name: "people" } | { name: "person"; id: number; gap?: Gap | null } | { name: "tree"; focusId: number | null } | { name: "family"; focusId: number } | { name: "research" } | { name: "sources" } | { name: "print"; kind: PrintKind; focusId: number; familyId: number | null };
 
 export default function App() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -60,6 +61,8 @@ export default function App() {
     if (focusId != null) setLastFocus(focusId);
     go({ name: "tree", focusId: focusId ?? lastFocus });
   };
+
+  const print = (kind: PrintKind, focusId: number, familyId: number | null = null) => go({ name: "print", kind, focusId, familyId });
 
   const showFamily = (focusId: number | null) => {
     const id = focusId ?? lastFocus ?? tree?.start_person ?? null;
@@ -135,6 +138,8 @@ export default function App() {
           <ResearchList key={refreshKey} onOpenPerson={openPerson} onError={onError} />
         ) : screen.name === "sources" ? (
           <SourcesList key={refreshKey} onOpenPerson={openPerson} onError={onError} notify={notify} />
+        ) : screen.name === "print" ? (
+          <PrintSheet key={`${screen.kind}-${screen.focusId}`} kind={screen.kind} focusId={screen.focusId} familyId={screen.familyId} treeName={tree.name} onBack={back} onError={onError} />
         ) : screen.name === "family" ? (
           <FamilyView
             focusId={screen.focusId}
@@ -143,6 +148,7 @@ export default function App() {
             onFocusChange={(id) => { setLastFocus(id); api.noteViewed(id).catch(() => {}); go({ name: "family", focusId: id }); }}
             onOpenPerson={openPerson}
             onShowTree={showTree}
+            onPrint={print}
             onChanged={refreshTree}
             onError={onError}
           />
@@ -152,11 +158,12 @@ export default function App() {
             refreshKey={refreshKey}
             onFocusChange={(id) => { setLastFocus(id); setScreen({ name: "tree", focusId: id }); }}
             onShowFamily={showFamily}
+            onPrint={(id) => print("pedigree", id)}
             onOpenPerson={openPerson}
             onError={onError}
           />
         ) : (
-          <PersonPage key={screen.id} id={screen.id} startGap={screen.gap} onOpenPerson={openPerson} onShowTree={showTree} onShowFamily={showFamily} isHome={tree.home_person === screen.id} onSetHome={async (id) => { try { setTree(await api.setHomePerson(id)); notify(id == null ? "This tree no longer has a home person." : "This tree will now open on this person's family."); } catch (e) { onError(e); } }} onDeleted={personDeleted} onChanged={refreshTree} onError={onError} notify={notify} />
+          <PersonPage key={screen.id} id={screen.id} startGap={screen.gap} onOpenPerson={openPerson} onShowTree={showTree} onShowFamily={showFamily} onPrint={(id) => print("family", id)} isHome={tree.home_person === screen.id} onSetHome={async (id) => { try { setTree(await api.setHomePerson(id)); notify(id == null ? "This tree no longer has a home person." : "This tree will now open on this person's family."); } catch (e) { onError(e); } }} onDeleted={personDeleted} onChanged={refreshTree} onError={onError} notify={notify} />
         )}
       </div>
       <Toast toast={toast} onDismiss={() => setToast(null)} />

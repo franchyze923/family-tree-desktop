@@ -53,7 +53,7 @@ await type('given', 'Elizabeth'); await type('surname', 'Brown');
 await clickText('dialog[open] .dialog-foot button', 'Add');
 await page.waitForFunction(() => !document.querySelector('dialog[open]'));
 await clickText('button', 'Add child'); await page.waitForSelector('dialog[open] #given');
-await type('given', 'Robert');
+await type('given', 'Robert'); await type('bdate', '1960');
 await clickText('dialog[open] .dialog-foot button', 'Add');
 await page.waitForFunction(() => !document.querySelector('dialog[open]'));
 // Add a fact
@@ -138,6 +138,16 @@ console.log('after child click:', await page.$$eval('.family-card h2', es => es.
 await page.click('.family-parents .parent');
 await page.waitForFunction(() => document.querySelector('.family-card h2')?.textContent.includes('John'));
 console.log('after parent click:', await page.$$eval('.family-card h2', es => es.map(e => e.textContent)));
+console.log('child ages:', await page.$$eval('.family-child .child-dates', es => es.map(e => e.textContent)));
+console.log('card ages:', await page.$$eval('.family-dates', es => es.map(e => e.textContent)));
+// Printing: the family group sheet previews as a white sheet; Print… asks the backend for the dialog
+await clickText('.family-tools .btn', 'Print family sheet'); await page.waitForSelector('.sheet .fgs-children td');
+console.log('sheet blocks:', await page.$$eval('.sheet h2', es => es.map(e => e.textContent.trim())));
+console.log('sheet children:', await page.$$eval('.fgs-children tbody tr', es => es.map(e => e.textContent.replace(/\s+/g, ' ').trim())));
+await shot('5d-print-family');
+await clickText('.print-bar .btn', 'Print'); console.log('print requested:', await page.evaluate(() => window.__MOCK_STATE__.printed));
+await page.emulateMediaType('print'); await page.pdf({ path: `${out}/5d-print-family.pdf`, format: 'Letter', printBackground: true }); await page.emulateMediaType('screen');
+await clickText('.print-bar .btn', 'Back'); await page.waitForSelector('.family-couple');
 await clickText('.toolbar .btn', 'Tree');
 // Tree view centered on John, then re-center on Robert (child) by clicking his box
 await clickText('.toolbar button', 'Tree'); await page.waitForSelector('.tree-svg');
@@ -145,6 +155,11 @@ await page.waitForSelector('.tree-box image'); await new Promise(r => setTimeout
 console.log('tree boxes:', await page.$$eval('.tree-box .name', els => els.map(e => e.textContent)));
 await clickText('.tree-box', 'Robert'); await new Promise(r => setTimeout(r, 300)); await shot('5c-tree-robert');
 console.log('tree centered on:', await page.$eval('.tree-bar strong', e => e.textContent));
+await clickText('.tree-bar .btn', 'Print chart'); await page.waitForSelector('.ped-chart');
+console.log('pedigree boxes:', await page.$$eval('.ped-box', es => es.length), '| named:', await page.$$eval('.ped-box:not(.nobody) .name', es => es.map(e => e.textContent)));
+await shot('5e-print-pedigree');
+await page.emulateMediaType('print'); await page.pdf({ path: `${out}/5e-print-pedigree.pdf`, format: 'Letter', printBackground: true }); await page.emulateMediaType('screen');
+await clickText('.print-bar .btn', 'Back'); await page.waitForSelector('.tree-svg'); await page.waitForSelector('.tree-box.focus');
 await clickText('.tree-box.focus', 'Robert'); await page.waitForSelector('.person-head'); // focus box opens details
 console.log('opened:', await page.$eval('.person-head h1', e => e.textContent));
 

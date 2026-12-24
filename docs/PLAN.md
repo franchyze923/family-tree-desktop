@@ -179,7 +179,8 @@ and response. Undo is implemented in Rust as an inverse-operation stack.
   paper, halo on the focus card. Family view: fixed-width middle column, names wrap at
   word boundaries, portrait stacks above the name in narrow cards (container query),
   toolbar trimmed at 1120 px and 990 px so it never wraps at the 900 px minimum.
-- **Next:** Windows pass, proper undo stack, printing (pedigree chart, family group sheet).
+- **2026-12-24, printing and ages:** `PrintSheet` screen previews a white sheet and sends it to the system dialog through the new `print_page` command (`WebviewWindow::print`; `window.print()` is a no-op in WKWebView, so the research list now goes through the command too). Two layouts: family group sheet (husband, wife, marriage, children with spouses; blank lines for the unknown) and a four-generation pedigree chart (nested flex, Ahnentafel numbers, empty dashed boxes keep the shape). Print CSS resets the fixed-height app shell. Family view shows each child's age (living) or age at death from the YYYYMMDD sort keys (`src/lib/age.ts`); year-only dates read "about".
+- **Next:** Windows pass, proper undo stack, merge duplicates, date sanity checks.
 
 ## Open items
 

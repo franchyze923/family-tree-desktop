@@ -3,19 +3,21 @@ import { api, Family, FactEvent, fullName, PersonDetail, PersonRef, PersonSummar
 import { Avatar } from "../components/ui";
 import { Icon } from "../components/Icons";
 import { PersonPicker, sexDefaultFor } from "../components/PersonPicker";
+import { ageText } from "../lib/age";
 
 /**
  * The Legacy-style family view: one couple side by side, each with their parents above,
  * the marriage between them and their children listed below. Clicking a parent moves the
  * view up a generation; clicking a child moves it down to that child's own family.
  */
-export function FamilyView({ focusId, homeId, refreshKey, onFocusChange, onOpenPerson, onShowTree, onChanged, onError }: {
+export function FamilyView({ focusId, homeId, refreshKey, onFocusChange, onOpenPerson, onShowTree, onPrint, onChanged, onError }: {
   focusId: number;
   homeId: number | null;
   refreshKey: number;
   onFocusChange: (id: number) => void;
   onOpenPerson: (id: number) => void;
   onShowTree: (id: number) => void;
+  onPrint: (kind: "family" | "pedigree", focusId: number, familyId: number | null) => void;
   onChanged: () => void;
   onError: (e: unknown) => void;
 }) {
@@ -45,9 +47,9 @@ export function FamilyView({ focusId, homeId, refreshKey, onFocusChange, onOpenP
     id: focus.id, given_names: focus.given_names, surname: focus.surname, sex: focus.sex, is_living: focus.is_living,
     profile_media_id: focus.profile_media_id,
     birth_display: detail.events.find((e) => e.kind === "birth")?.date_display ?? "",
-    birth_sort: null,
+    birth_sort: detail.events.find((e) => e.kind === "birth")?.date_sort ?? null,
     death_display: detail.events.find((e) => e.kind === "death")?.date_display ?? "",
-    death_sort: null,
+    death_sort: detail.events.find((e) => e.kind === "death")?.date_sort ?? null,
   };
   const birthPlace = (d: PersonDetail | null) => d?.events.find((e) => e.kind === "birth")?.place ?? "";
   const deathPlace = (d: PersonDetail | null) => d?.events.find((e) => e.kind === "death")?.place ?? "";
@@ -69,6 +71,10 @@ export function FamilyView({ focusId, homeId, refreshKey, onFocusChange, onOpenP
 
   return (
     <div className="family-screen">
+      <div className="family-tools">
+        <button className="btn" onClick={() => onPrint("family", focusId, family?.id ?? null)} title="A family group sheet: this couple, their facts and their children, laid out for paper"><Icon name="print" /> Print family sheet</button>
+        <button className="btn" onClick={() => onPrint("pedigree", focusId, null)} title={`Four generations of ${fullName(focus)}'s ancestors on one page`}><Icon name="print" /> Print pedigree chart</button>
+      </div>
       <div className="family-couple">
         <Side who={left.p} detail={left.d} place={[birthPlace(left.d), deathPlace(left.d)]} onFocusChange={onFocusChange} onOpenPerson={onOpenPerson} onShowTree={onShowTree} isFocus={left.p.id === focusId} isHome={left.p.id === homeId} />
 
@@ -113,8 +119,11 @@ export function FamilyView({ focusId, homeId, refreshKey, onFocusChange, onOpenP
                   <Avatar sex={c.person.sex} name={fullName(c.person)} mediaId={c.person.profile_media_id} />
                   <span className="child-name">{fullName(c.person)}{c.relationship !== "biological" ? <span className="tag">{c.relationship}</span> : null}</span>
                   <span className="child-dates muted">
-                    {c.person.birth_display ? `Born ${c.person.birth_display}` : ""}
-                    {c.person.death_display ? `${c.person.birth_display ? " · " : ""}Died ${c.person.death_display}` : (!c.person.birth_display && !c.person.is_living ? "No dates yet" : "")}
+                    {[
+                      c.person.birth_display ? `Born ${c.person.birth_display}` : "",
+                      c.person.death_display ? `Died ${c.person.death_display}` : "",
+                      ageText(c.person),
+                    ].filter(Boolean).join(" · ") || (!c.person.is_living ? "No dates yet" : "")}
                   </span>
                 </button>
                 <button className="btn link" onClick={() => onOpenPerson(c.person.id)}>Details</button>
@@ -144,6 +153,7 @@ function Side({ who, detail, place, isFocus, isHome, onFocusChange, onOpenPerson
 }) {
   const parents = (detail?.parent_families ?? []).flatMap((f) => [f.partner1, f.partner2]).filter((p): p is PersonSummary => !!p);
   const word = who.sex === "male" ? "Son of" : who.sex === "female" ? "Daughter of" : "Child of";
+  const age = ageText(who);
   return (
     <div className={`family-card ${who.sex}${isFocus ? " focus" : ""}`}>
       <div className="family-parents">
@@ -168,8 +178,8 @@ function Side({ who, detail, place, isFocus, isHome, onFocusChange, onOpenPerson
           <div className="family-dates">
             <div>{who.birth_display ? <><span className="muted">Born</span> {who.birth_display}{place[0] ? <span className="muted">, {place[0]}</span> : null}</> : <span className="muted">Birth not recorded</span>}</div>
             {who.death_display || !who.is_living
-              ? <div>{who.death_display ? <><span className="muted">Died</span> {who.death_display}{place[1] ? <span className="muted">, {place[1]}</span> : null}</> : <span className="muted">Death not recorded</span>}</div>
-              : <div className="muted">Living</div>}
+              ? <div>{who.death_display ? <><span className="muted">Died</span> {who.death_display}{place[1] ? <span className="muted">, {place[1]}</span> : null}{age ? <span className="muted"> ({age.toLowerCase()})</span> : null}</> : <span className="muted">Death not recorded</span>}</div>
+              : <div className="muted">Living{age ? ` · ${age}` : ""}</div>}
           </div>
         </div>
       </div>

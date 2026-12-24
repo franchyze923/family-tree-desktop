@@ -204,6 +204,8 @@ export const emptyNewPerson = (): NewPerson => ({
 export const api = {
   appSettings: () => invoke<AppSettings>("app_settings"),
   appInfo: () => invoke<AppInfo>("app_info"),
+  /** The system print dialog for the current screen (see the print styles in styles.css). */
+  printPage: () => invoke<void>("print_page"),
   setHomePerson: (id: number | null) => invoke<TreeInfo>("set_home_person", { id }),
   noteViewed: (id: number) => invoke<void>("note_viewed", { id }),
   checkForUpdates: (force = false) => invoke<UpdateInfo | null>("check_for_updates", { force }),
