@@ -59,6 +59,20 @@ See [docs/PLAN.md](docs/PLAN.md) for the decisions, scope and data model.
 Not yet: printing of charts and group sheets, installers and code signing, auto-update,
 undo for every change.
 
+## Installing
+
+Download the newest release from the
+[releases page](https://github.com/franchyze923/family-tree-desktop/releases).
+The app is not signed with a paid developer certificate, so each system asks once:
+
+- **Mac**: open the `.dmg`, drag Family Tree to Applications, open it. macOS says it
+  could not verify the app. Close that, go to **System Settings → Privacy & Security**,
+  scroll to the message about Family Tree and press **Open Anyway**, then open the app
+  again. If it says the app is "damaged", run this in Terminal first and open the disk
+  image again: `xattr -d com.apple.quarantine ~/Downloads/Family-Tree-*.dmg`
+- **Windows**: run the `-setup.exe`. SmartScreen shows "Windows protected your PC";
+  press **More info**, then **Run anyway**.
+
 ## Stack
 
 - Tauri 2 (Rust backend, system webview) — ~15 MB install, built-in updater

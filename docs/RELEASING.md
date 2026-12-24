@@ -21,10 +21,22 @@ Release notes are generated from the commits since the last tag; edit them on
 the release page afterwards if you like.
 
 The app is not signed with an Apple developer certificate, so the first launch
-on another Mac is blocked by Gatekeeper. Tell the person to open it once by
-going to **System Settings → Privacy & Security** and pressing **Open Anyway**
-under the message about "Family Tree". After that it opens normally. Signing
-costs $99 a year with Apple and would remove this step.
+on another Mac is blocked by Gatekeeper. The bundle is ad-hoc signed
+(`signingIdentity: "-"` in `tauri.conf.json`), which matters: an unsigned
+bundle makes macOS say the app "is damaged and can't be opened", with no way
+past it, whereas an ad-hoc signed one gets the normal "Apple could not verify"
+message with an **Open Anyway** button in **System Settings → Privacy &
+Security**. Tell the person: open the app once, dismiss the message, go to
+Privacy & Security, press Open Anyway, then open it again. After that it opens
+normally.
+
+If a Mac still says "damaged" (usually an older download), the fix is to clear
+the quarantine flag in Terminal before opening the disk image:
+
+    xattr -d com.apple.quarantine ~/Downloads/Family-Tree-*.dmg
+
+Notarization through the Apple Developer Program ($99 a year) would remove the
+whole step; see "Open items" in PLAN.md.
 
 ## 3. Windows (on a Windows PC)
 
