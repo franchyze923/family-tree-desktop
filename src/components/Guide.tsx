@@ -74,6 +74,7 @@ const PAGES: Page[] = [
           <li><strong>To find out</strong> lists what is still missing, such as a burial place, so you know what to research next.</li>
           <li>Under any fact, <em>Add a source</em> records the census, certificate or letter that proves it, for when a date looks doubtful later.</li>
           <li><strong>Print</strong> buttons in the family and tree views make a family group sheet or a four-generation pedigree chart. You see the page first; in the print window you can also choose “Save as PDF”.</li>
+          <li>The round green <strong>pin</strong> after a place name shows that place on a map, in your web browser.</li>
           <li>The two <strong>magnifying glasses</strong> make everything smaller or larger.</li>
           <li>Removed a person by mistake? An <strong>Undo</strong> appears straight away at the bottom of the screen.</li>
         </ul>

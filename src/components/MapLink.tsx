@@ -18,7 +18,7 @@ export function MapPin({ place, onError }: { place: string; onError?: (e: unknow
       title={`Show ${place} on a map (opens your browser)`}
       onClick={(e) => { e.stopPropagation(); openUrl(mapSearchUrl(place)).catch((err) => onError?.(err)); }}
     >
-      <Icon name="pin" size="1em" />
+      <Icon name="pin" size="1.3em" />
     </button>
   );
 }

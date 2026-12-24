@@ -503,8 +503,8 @@ dialog.wide { width: min(70rem, 94vw); }
 .family-person .avatar { flex: none; margin-top: 0.2rem; }
 .family-person h2 { margin: 0 0 0.3rem; font-family: var(--serif); font-size: 1.4rem; line-height: 1.2; overflow-wrap: break-word; }
 /* Map pin after a place name: quiet until hovered, never printed */
-.map-pin { border: none; background: none; padding: 0 0.1rem; margin-left: 0.15rem; color: var(--accent); cursor: pointer; vertical-align: -0.1em; line-height: 1; opacity: 0.75; font: inherit; }
-.map-pin:hover, .map-pin:focus-visible { opacity: 1; color: var(--accent-dark); outline: none; transform: scale(1.15); }
+.map-pin { display: inline-flex; align-items: center; justify-content: center; border: 1px solid #c5d5bb; background: var(--accent-soft); border-radius: 999px; width: 1.7em; height: 1.7em; padding: 0; margin: -0.3em 0 -0.3em 0.35rem; color: var(--accent-dark); cursor: pointer; vertical-align: middle; line-height: 1; font: inherit; }
+.map-pin:hover, .map-pin:focus-visible { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); outline: none; }
 .map-pin .ico { display: inline-block; }
 @media print { .map-pin { display: none !important; } }
 .namelink { border: none; background: none; padding: 0; font: inherit; color: var(--accent-dark); cursor: pointer; text-align: left; }
