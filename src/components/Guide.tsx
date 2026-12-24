@@ -72,7 +72,7 @@ const PAGES: Page[] = [
           <li><strong>Family</strong> shows one couple side by side, their parents above and their children below, the way Legacy does. Click a parent to go up a generation, or a child to go down to their own family. The tree opens here. On any person's page, <strong>Make home person</strong> chooses whose family it opens on.</li>
           <li><strong>Tree</strong> draws several generations around one person. Click any box to move the center.</li>
           <li><strong>To find out</strong> lists what is still missing, such as a burial place, so you know what to research next.</li>
-          <li><strong>Sources</strong> keeps track of where facts came from. Under any fact, <em>Add a source</em> records the census, certificate or letter that proves it.</li>
+          <li>Under any fact, <em>Add a source</em> records the census, certificate or letter that proves it, for when a date looks doubtful later.</li>
           <li><strong>Print</strong> buttons on the Family and Tree screens make a family group sheet or a four-generation pedigree chart. You see the page first; in the print window you can also choose “Save as PDF”.</li>
           <li>The two <strong>magnifying glasses</strong> make everything smaller or larger.</li>
           <li>Removed a person by mistake? An <strong>Undo</strong> appears straight away at the bottom of the screen.</li>

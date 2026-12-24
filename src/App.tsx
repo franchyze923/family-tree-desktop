@@ -120,7 +120,7 @@ export default function App() {
           <button className="btn" onClick={() => showFamily(tree.home_person ?? lastFocus ?? tree.start_person)} aria-current={screen.name === "family"} disabled={tree.home_person == null && lastFocus == null && tree.start_person == null} title={tree.home_person != null ? "The home person's family" : "The family view. Choose a home person on someone's page to always land on them."}><Icon name="family" /> Family</button>
           <button className="btn" onClick={() => showTree(screen.name === "person" ? screen.id : screen.name === "family" ? screen.focusId : null)} aria-current={screen.name === "tree"}><Icon name="tree" /> Tree</button>
           <button className="btn" onClick={() => go({ name: "research" })} aria-current={screen.name === "research"}><Icon name="search" /> To find out</button>
-          <button className="btn" onClick={() => go({ name: "sources" })} aria-current={screen.name === "sources"}><Icon name="book" /> Sources</button>
+          {/* The Sources screen (name: "sources") still exists; its toolbar button was dropped on 2026-12-24 because the family never used it. Add it back here if they ask. */}
           <button className="btn" onClick={backup} title="Save a dated copy of the tree file"><Icon name="backup" /><span className="label"> Back up</span></button>
           <button className="btn round" onClick={() => zoom(-0.1)} aria-label="Smaller text" title="Make everything smaller" disabled={settings.text_zoom <= 0.8}><Icon name="zoom-out" size="1.3em" /></button>
           <button className="btn round" onClick={() => zoom(0.1)} aria-label="Larger text" title="Make everything larger" disabled={settings.text_zoom >= 2}><Icon name="zoom-in" size="1.3em" /></button>

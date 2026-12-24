@@ -180,6 +180,7 @@ and response. Undo is implemented in Rust as an inverse-operation stack.
   word boundaries, portrait stacks above the name in narrow cards (container query),
   toolbar trimmed at 1120 px and 990 px so it never wraps at the 900 px minimum.
 - **2026-12-24, printing and ages:** `PrintSheet` screen previews a white sheet and sends it to the system dialog through the new `print_page` command (`WebviewWindow::print`; `window.print()` is a no-op in WKWebView, so the research list now goes through the command too). Two layouts: family group sheet (husband, wife, marriage, children with spouses; blank lines for the unknown) and a four-generation pedigree chart (nested flex, Ahnentafel numbers, empty dashed boxes keep the shape). Print CSS resets the fixed-height app shell. Family view shows each child's age (living) or age at death from the YYYYMMDD sort keys (`src/lib/age.ts`); year-only dates read "about".
+- **2026-12-24, Sources button dropped:** the imported tree had four sources, each cited once, and nobody opened the screen. `SourcesList` and the `sources` route stay; only the toolbar button went (one line in `App.tsx` brings it back). Citations under facts and "Add a source" are unchanged.
 - **Next:** Windows pass, proper undo stack, merge duplicates, date sanity checks.
 
 ## Open items

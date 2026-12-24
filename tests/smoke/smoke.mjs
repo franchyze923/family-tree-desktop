@@ -207,15 +207,7 @@ await shot('6g-missing-on-person');
 await clickText('.missing-photos li .btn', 'Find this file');
 await page.waitForFunction(() => !document.querySelector('.missing-photos'));
 console.log('after hand-pick, missing block gone:', !(await page.$('.missing-photos')));
-// Sources screen: the typed one and the imported one, with where each is used
-await clickText('.toolbar .btn', 'Sources'); await page.waitForSelector('.sources-rows li');
-console.log('sources:', await page.$$eval('.sources-rows .name', els => els.map(e => e.textContent)));
-await shot('9-sources');
-await clickText('.sources-rows .source-open', '1910 US Census'); await page.waitForSelector('dialog[open] .uses li');
-console.log('used for:', await page.$$eval('dialog[open] .uses li', els => els.map(e => e.textContent)));
-await shot('9a-source-detail');
-await clickText('dialog[open] .uses .btn.link', 'John'); await page.waitForSelector('.person-head');
-console.log('jumped from source to:', await page.$eval('.person-head h1', e => e.textContent));
+// (The Sources screen lost its toolbar button on 2026-12-24; citations under facts are covered above.)
 // Export
 await clickText('.toolbar .btn', 'People'); await page.waitForSelector('.person-row');
 await clickText('.search .btn', 'Export'); await page.waitForSelector('dialog[open] .check-row');

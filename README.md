@@ -39,8 +39,9 @@ See [docs/PLAN.md](docs/PLAN.md) for the decisions, scope and data model.
   person's page.
 - **Sources and citations**: every fact, marriage or person can cite a source (a census,
   certificate, letter, website) with where in it, what it says and how reliable it is.
-  The Sources screen lists every source, how often it is cited and by whom, and a new
-  source can be created on the spot from any fact.
+  A new source can be created on the spot from any fact. (A Sources screen listing every
+  source and who cites it exists in the code but has no toolbar button: the family never
+  used it.)
 - **Export** to GEDCOM 5.5.1 (UTF-8), so nothing is locked in: people, families, facts,
   notes, research notes, sources and citations, and photos copied into a folder next
   to the file with captions and dates. A round-trip test imports the export back and
