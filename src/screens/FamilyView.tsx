@@ -4,6 +4,7 @@ import { Avatar } from "../components/ui";
 import { Icon } from "../components/Icons";
 import { PersonPicker, sexDefaultFor } from "../components/PersonPicker";
 import { ageText } from "../lib/age";
+import { Place } from "../components/MapLink";
 
 /**
  * The Legacy-style family view: one couple side by side, each with their parents above,
@@ -176,9 +177,9 @@ function Side({ who, detail, place, isFocus, isHome, onFocusChange, onOpenPerson
         <div>
           <h2><button className="namelink" onClick={() => onOpenPerson(who.id)}>{fullName(who)}</button>{isHome ? <span className="home-tag" title="The tree opens on this person's family"><Icon name="home" size="0.9em" /> Home</span> : null}</h2>
           <div className="family-dates">
-            <div>{who.birth_display ? <><span className="muted">Born</span> {who.birth_display}{place[0] ? <span className="muted">, {place[0]}</span> : null}</> : <span className="muted">Birth not recorded</span>}</div>
+            <div>{who.birth_display ? <><span className="muted">Born</span> {who.birth_display}{place[0] ? <span className="muted">, <Place text={place[0]} /></span> : null}</> : <span className="muted">Birth not recorded</span>}</div>
             {who.death_display || !who.is_living
-              ? <div>{who.death_display ? <><span className="muted">Died</span> {who.death_display}{place[1] ? <span className="muted">, {place[1]}</span> : null}{age ? <span className="muted"> ({age.toLowerCase()})</span> : null}</> : <span className="muted">Death not recorded</span>}</div>
+              ? <div>{who.death_display ? <><span className="muted">Died</span> {who.death_display}{place[1] ? <span className="muted">, <Place text={place[1]} /></span> : null}{age ? <span className="muted"> ({age.toLowerCase()})</span> : null}</> : <span className="muted">Death not recorded</span>}</div>
               : <div className="muted">Living{age ? ` · ${age}` : ""}</div>}
           </div>
         </div>
@@ -197,7 +198,7 @@ function Marriage({ events }: { events: FactEvent[] }) {
     <div className="family-marriage">
       <span className="rings" aria-hidden="true">⚭</span>
       {events.map((e) => (
-        <div key={e.id}><strong>{e.label}</strong>{e.date_display ? ` ${e.date_display}` : ""}{e.place ? <span className="muted">, {e.place}</span> : null}</div>
+        <div key={e.id}><strong>{e.label}</strong>{e.date_display ? ` ${e.date_display}` : ""}{e.place ? <span className="muted">, <Place text={e.place} /></span> : null}</div>
       ))}
     </div>
   );

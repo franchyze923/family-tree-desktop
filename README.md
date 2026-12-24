@@ -21,6 +21,7 @@ See [docs/PLAN.md](docs/PLAN.md) for the decisions, scope and data model.
   re-center by clicking.
 - **Recently opened** list on the start screen, each with "Show in Finder" (or File
   Explorer on Windows) to find the file itself; the Back up message offers the same.
+- **Map pins** after every place name open that place in Google Maps in the browser.
 - **Printing**: a family group sheet (couple, facts, children with their spouses) and a
   four-generation pedigree chart, previewed on screen and sent to the system print
   window, where "Save as PDF" is an option too.
@@ -138,4 +139,5 @@ to this repository by accident. Test data in `tests/` and in the Rust tests is i
 The app never sends your family data anywhere. The one network request it makes is on
 start-up, to GitHub's public releases page, to ask whether a newer version exists; it
 carries no personal information. The last page of the in-app guide has a switch to turn
-that off.
+that off. Map pins after place names and the Find a Grave / FamilySearch links open the
+system browser only when clicked; the app itself never fetches anything from them.

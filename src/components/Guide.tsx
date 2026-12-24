@@ -20,7 +20,7 @@ const PAGES: Page[] = [
     title: "Welcome to Family Tree",
     body: (
       <>
-        <p>This program keeps your family history on this computer. It works without the internet. The only thing it ever contacts is the program's own download page, once when it starts, to ask whether a newer version exists. Nothing about you or your family is sent, and you can turn even that off on the last page of this guide.</p>
+        <p>This program keeps your family history on this computer. It works without the internet. The only thing it ever contacts is the program's own download page, once when it starts, to ask whether a newer version exists. Nothing about you or your family is sent, and you can turn even that off on the last page of this guide. The small map pin after a place, and the Find a Grave and FamilySearch links, open your web browser only when you click them.</p>
         <p>There is <strong>no Save button</strong>. Every change is saved the moment you make it.</p>
         <p>This short guide explains the few things worth knowing. You can read it again any time from the <strong>Help</strong> button.</p>
       </>

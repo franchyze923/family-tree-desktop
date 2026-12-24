@@ -9,6 +9,7 @@ import { PersonPicker, sexDefaultFor } from "../components/PersonPicker";
 import { FactDialog } from "../components/FactDialog";
 import { AvatarButton, MissingPhotoList, PhotoSection, pickProfilePhoto } from "../components/Photos";
 import { Icon } from "../components/Icons";
+import { Place } from "../components/MapLink";
 import { CitationList } from "../components/Sources";
 import { LinkList } from "../components/Links";
 
@@ -190,8 +191,8 @@ export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onShowFamil
           <h1>{person.title ? <span className="title">{person.title} </span> : null}{name}{person.nickname ? <span className="sub"> “{person.nickname}”</span> : null}</h1>
           <div className="sub">
             {person.maiden_name && <>née {person.maiden_name} · </>}
-            {birth?.date_display ? `Born ${birth.date_display}` : ""}{birth?.place ? `, ${birth.place}` : ""}
-            {death ? <> · Died {death.date_display}{death.place ? `, ${death.place}` : ""}</> : person.is_living ? " · Living" : ""}
+            {birth?.date_display ? `Born ${birth.date_display}` : ""}{birth?.place ? <>, <Place text={birth.place} onError={onError} /></> : null}
+            {death ? <> · Died {death.date_display}{death.place ? <>, <Place text={death.place} onError={onError} /></> : null}</> : person.is_living ? " · Living" : ""}
           </div>
           <LinkList personId={id} items={detail.links} onDetail={(d) => { setDetail(d); onChanged(); }} onError={onError} />
         </div>
@@ -237,7 +238,7 @@ export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onShowFamil
               <div className="family-block" key={f.id}>
                 <div className="family-title">
                   {spouse ? <>With <Chip p={spouse} /></> : <span>Children (no spouse recorded)</span>}
-                  {marriage && <span>· married {marriage.date_display}{marriage.place ? `, ${marriage.place}` : ""}</span>}
+                  {marriage && <span>· married {marriage.date_display}{marriage.place ? <>, <Place text={marriage.place} onError={onError} /></> : null}</span>}
                   <span className="spacer" />
                   <button className="btn link" onClick={() => setFact({ owner: "family", ownerId: f.id, existing: marriage ?? null })}>
                     {marriage ? "Edit marriage" : "Add marriage details"}
@@ -270,7 +271,7 @@ export function PersonPage({ id, startGap, onOpenPerson, onShowTree, onShowFamil
                   <tr key={e.id}>
                     <th>{factLabel(e)}</th>
                     <td>
-                      {e.date_display}{e.date_display && e.place ? ", " : ""}<span className="place">{e.place}</span>
+                      {e.date_display}{e.date_display && e.place ? ", " : ""}<Place className="place" text={e.place} onError={onError} />
                       {e.description && <div>{e.description}</div>}
                       {e.notes && <div className="muted">{e.notes}</div>}
                       <CitationList citations={detail.citations.filter((c) => c.owner_type === "event" && c.owner_id === e.id)} ownerType="event" ownerId={e.id} what={factLabel(e)} onChanged={load} onError={onError} />

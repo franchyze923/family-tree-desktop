@@ -142,6 +142,8 @@ await page.click('.family-parents .parent');
 await page.waitForFunction(() => document.querySelector('.family-card h2')?.textContent.includes('John'));
 console.log('after parent click:', await page.$$eval('.family-card h2', es => es.map(e => e.textContent)));
 console.log('child ages:', await page.$$eval('.family-child .child-dates', es => es.map(e => e.textContent)));
+// Map pin after a place opens Google Maps in the browser (via the opener plugin)
+await page.click('.family-card .map-pin'); console.log('map link:', await page.evaluate(() => window.__MOCK_STATE__.opened.at(-1)));
 console.log('card ages:', await page.$$eval('.family-dates', es => es.map(e => e.textContent)));
 // Printing: the family group sheet previews as a white sheet; Print… asks the backend for the dialog
 await clickText('.family-tools .btn', 'Print family sheet'); await page.waitForSelector('.sheet .fgs-children td');
