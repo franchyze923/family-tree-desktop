@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test:ui": "node tests/smoke/run.mjs",
+    "test:layout": "node tests/layout/audit.mjs",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "test": "npm run test:rust && npm run test:ui"
   },

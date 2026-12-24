@@ -1,0 +1,15 @@
+    localStorage.setItem('familytree.guide.seen', '1');
+    const s = window.__MOCK_STATE__; let id = 1000;
+    s.tree = { path: '/Users/test/Documents/Family Tree/Our Family.ftree', name: 'Our Family' };
+    const ev = (owner, kind, date, place, label) => s.events.push({ id: id++, owner_type: 'person', owner_id: owner, kind, label, date_text: date, date_display: date, date_qualifier: 'exact', date_sort: null, date_sort_end: null, place, description: '', notes: '', sort_order: 0 });
+    const mk = (g, sn, sex, b, bp, d, dp) => { const p = { id: id++, given_names: g, surname: sn, title: '', maiden_name: '', nickname: '', sex, is_living: !d, profile_media_id: null, notes: '', research_notes: '' }; s.people.push(p); if (b) ev(p.id, 'birth', b, bp, 'Born'); if (d) ev(p.id, 'death', d, dp, 'Died'); return p.id; };
+    const a = mk('Bartholomew Christopher', 'Vanderbilt-Montgomery', 'male', '12 Mar 1890', 'Philadelphia, Pennsylvania, United States', '3 Jan 1965', 'Los Angeles, California, United States');
+    const b = mk('Mary Elizabeth Katherine', 'Featherstonehaugh', 'female', '4 Jul 1895', 'Saint Petersburg, Russian Empire', '', '');
+    const af = mk('Cornelius Augustus', 'Vanderbilt-Montgomery', 'male', 'abt 1860', 'New York', '1930', 'New York');
+    const am = mk('Wilhelmina Josephine', 'Schwarzenegger', 'female', '1862', 'Graz, Austria', '1940', '');
+    const bf = mk('Maximilian Alexander', 'Featherstonehaugh', 'male', '1865', '', '', '');
+    const bm = mk('Anastasia Nikolaevna', 'Dolgorukova', 'female', '1870', '', '', '');
+    const kids = [['Christopher Bartholomew Jr', 'Vanderbilt-Montgomery', 'male', '1 Jan 1915', 'Boston, Massachusetts'], ['Elizabeth Anne Marie', 'Vanderbilt-Montgomery', 'female', '12 Feb 1917', 'Boston, Massachusetts'], ['Maximilian Cornelius', 'Vanderbilt-Montgomery', 'male', '30 Nov 1919', 'Springfield, Illinois'], ['Wilhelmina Anastasia', 'Vanderbilt-Montgomery', 'female', '5 May 1921', ''], ['Theodore', 'Vanderbilt-Montgomery', 'male', '1923', ''], ['Josephine Katherine Elizabeth', 'Vanderbilt-Montgomery', 'female', '17 Aug 1926', 'Philadelphia, Pennsylvania']].map(k => mk(k[0], k[1], k[2], k[3], k[4], '', ''));
+    s.families.push({ id: id++, p1: af, p2: am, children: [a] }, { id: id++, p1: bf, p2: bm, children: [b] }, { id: id++, p1: a, p2: b, children: kids });
+    s.events.push({ id: id++, owner_type: 'family', owner_id: id - 2, kind: 'marriage', label: 'Married', date_text: '14 Jun 1914', date_display: '14 Jun 1914', date_qualifier: 'exact', date_sort: null, date_sort_end: null, place: 'Trinity Church, Boston, Massachusetts', description: '', notes: '', sort_order: 0 });
+    const gk = mk('Harrison Theodore', 'Vanderbilt-Montgomery', 'male', '1948', '', '', ''); s.families.push({ id: id++, p1: kids[0], p2: null, children: [gk] });

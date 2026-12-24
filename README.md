@@ -114,6 +114,10 @@ install path.
 
 ## Tests
 
+`npm run test:layout` is a slower layout audit: every screen with long names at five
+window widths and four text zooms, on a simulated Mac and Windows, reporting anything
+that overflows or wraps the toolbar. Screenshots and findings go to `tests/layout/out`.
+
 ```bash
 npm test
 ```

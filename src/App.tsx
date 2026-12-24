@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useToolbarFit } from "./lib/useToolbarFit";
 import { api, UpdateInfo, AppInfo, AppSettings, errorText, TreeInfo } from "./lib/api";
 import { Toast, ToastState } from "./components/ui";
 import { Welcome } from "./screens/Welcome";
@@ -30,6 +31,8 @@ export default function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  useToolbarFit(toolbarRef, [tree?.name, tree?.people_count, settings?.text_zoom, screen.name, history.length === 0]);
 
   const onError = useCallback((e: unknown) => setToast({ text: errorText(e), kind: "error" }), []);
   const notify = useCallback((text: string, action?: { label: string; run: () => void }) => setToast({ text, kind: "info", action }), []);
@@ -113,22 +116,23 @@ export default function App() {
     <div className="app">
       {update && <UpdateBanner info={update} onDismiss={() => setUpdate(null)} onError={onError} />}
       {tree && (
-        <div className="toolbar">
+        <div className="toolbar" ref={toolbarRef} data-density="0">
           <span className="brand"><TreeLogo size={34} /><span className="title">{tree.name}</span></span>
-          <span className="muted">{tree.people_count} {tree.people_count === 1 ? "person" : "people"}</span>
+          <span className="muted count">{tree.people_count} {tree.people_count === 1 ? "person" : "people"}</span>
           <span className="spacer" />
-          <button className="btn back-btn" onClick={back} disabled={history.length === 0} aria-label="Back" title="Back to the previous screen"><Icon name="back" /><span className="label"> Back</span></button>
-          <button className="btn" onClick={() => showFamily(tree.home_person ?? tree.start_person)} aria-current={screen.name === "family" && screen.focusId === (tree.home_person ?? tree.start_person)} disabled={tree.home_person == null && tree.start_person == null} title={tree.home_person != null ? "The home person's family, where the tree opens" : "The family the tree opens on. Choose a home person on someone's page to always land on them."}><Icon name="home" /> Home</button>
-          <button className="btn" onClick={() => { setHistory([]); setScreen({ name: "people" }); }} aria-current={screen.name === "people"} title="Everyone in the tree, as a list"><Icon name="people" /> List<span className="label"> view</span></button>
-          <button className="btn" onClick={() => showFamily(lastFocus ?? tree.home_person ?? tree.start_person)} aria-current={screen.name === "family"} disabled={lastFocus == null && tree.home_person == null && tree.start_person == null} title="The current person with their spouse, parents and children"><Icon name="family" /> Family<span className="label"> view</span></button>
-          <button className="btn" onClick={() => showTree(screen.name === "person" ? screen.id : screen.name === "family" ? screen.focusId : null)} aria-current={screen.name === "tree"} title="Several generations around the current person"><Icon name="tree" /> Tree<span className="label"> view</span></button>
-          <button className="btn" onClick={() => go({ name: "research" })} aria-current={screen.name === "research"}><Icon name="search" /> To find out</button>
+          {/* Text is in .txt (and the optional tail in .label) so useToolbarFit can hide it step by step. */}
+          <button className="btn back-btn" onClick={back} disabled={history.length === 0} aria-label="Back" title="Back to the previous screen"><Icon name="back" /><span className="txt label"> Back</span></button>
+          <button className="btn" onClick={() => showFamily(tree.home_person ?? tree.start_person)} aria-current={screen.name === "family" && screen.focusId === (tree.home_person ?? tree.start_person)} disabled={tree.home_person == null && tree.start_person == null} aria-label="Home" title={tree.home_person != null ? "Home: the home person's family, where the tree opens" : "Home: the family the tree opens on. Choose a home person on someone's page to always land on them."}><Icon name="home" /><span className="txt"> Home</span></button>
+          <button className="btn" onClick={() => { setHistory([]); setScreen({ name: "people" }); }} aria-current={screen.name === "people"} aria-label="List view" title="List view: everyone in the tree"><Icon name="people" /><span className="txt"> List<span className="label"> view</span></span></button>
+          <button className="btn" onClick={() => showFamily(lastFocus ?? tree.home_person ?? tree.start_person)} aria-current={screen.name === "family"} disabled={lastFocus == null && tree.home_person == null && tree.start_person == null} aria-label="Family view" title="Family view: the current person with their spouse, parents and children"><Icon name="family" /><span className="txt"> Family<span className="label"> view</span></span></button>
+          <button className="btn" onClick={() => showTree(screen.name === "person" ? screen.id : screen.name === "family" ? screen.focusId : null)} aria-current={screen.name === "tree"} aria-label="Tree view" title="Tree view: several generations around the current person"><Icon name="tree" /><span className="txt"> Tree<span className="label"> view</span></span></button>
+          <button className="btn" onClick={() => go({ name: "research" })} aria-current={screen.name === "research"} aria-label="To find out" title="To find out: what is still missing for each person"><Icon name="search" /><span className="txt"> To find out</span></button>
           {/* The Sources screen (name: "sources") still exists; its toolbar button was dropped on 2026-12-24 because the family never used it. Add it back here if they ask. */}
-          <button className="btn" onClick={backup} title="Save a dated copy of the tree file"><Icon name="backup" /><span className="label"> Back up</span></button>
+          <button className="btn" onClick={backup} aria-label="Back up" title="Back up: save a dated copy of the tree file"><Icon name="backup" /><span className="txt label"> Back up</span></button>
           <button className="btn round" onClick={() => zoom(-0.1)} aria-label="Smaller text" title="Make everything smaller" disabled={settings.text_zoom <= 0.8}><Icon name="zoom-out" size="1.3em" /></button>
           <button className="btn round" onClick={() => zoom(0.1)} aria-label="Larger text" title="Make everything larger" disabled={settings.text_zoom >= 2}><Icon name="zoom-in" size="1.3em" /></button>
           <button className="btn round" onClick={() => setGuideOpen("start")} aria-label="Help" title="Help: how this program works"><Icon name="help" size="1.35em" /></button>
-          <button className="btn" onClick={closeTree}>Close tree</button>
+          <button className="btn" onClick={closeTree} aria-label="Close tree" title="Close this tree and go back to the start screen"><Icon name="close" /><span className="txt"> Close tree</span></button>
         </div>
       )}
       <Guide open={guideOpen !== false} startAt={guideOpen === "updates" ? "updates" : "start"} onClose={() => setGuideOpen(false)} onUpdateFound={setUpdate} notify={notify} />

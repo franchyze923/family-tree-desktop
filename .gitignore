@@ -32,3 +32,4 @@ tests/smoke/shots
 *.gedcom
 # Rust build output
 src-tauri/target
+tests/layout/out/
