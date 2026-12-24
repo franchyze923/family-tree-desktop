@@ -69,22 +69,24 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn .ico { margin-left: -0.15rem; opacity: 0.9; }
 .btn.primary .ico { opacity: 1; }
 .toolbar .btn { padding: 0.4rem 0.7rem; font-size: 0.95rem; }
+/* The toolbar sheds detail as the window narrows: count and tree name first, then the
+   "view" and "Back up" words (icons stay), then the logo. Checked at 1200/1100/1000/900 px. */
 @media (max-width: 1320px) {
   .toolbar > .muted { display: none; }
+  .toolbar .brand .title { display: none; }
+  .toolbar .brand { margin-right: 0; }
   .toolbar { gap: 0.35rem; }
-  .toolbar .btn { padding: 0.4rem 0.55rem; gap: 0.3rem; }
+  .toolbar .btn { padding: 0.4rem 0.55rem; gap: 0.3rem; font-size: 0.95rem; }
   .toolbar .btn.back-btn .label { display: none; }
   .toolbar .btn.back-btn { padding: 0.4rem 0.6rem; }
 }
 @media (max-width: 1120px) {
-  .toolbar .brand .title { display: none; }
-  .toolbar .brand { margin-right: 0; }
+  .toolbar .btn .label { display: none; }
   .toolbar .btn { padding: 0.4rem 0.45rem; font-size: 0.92rem; }
 }
 @media (max-width: 990px) {
   .toolbar { gap: 0.25rem; }
   .toolbar .brand { display: none; }
-  .toolbar .btn .label { display: none; }
   .toolbar .btn.round { width: 2.2rem; height: 2.2rem; }
 }
 .btn.round { width: 2.6rem; padding: 0; justify-content: center; border-radius: 50%; }

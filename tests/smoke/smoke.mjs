@@ -126,7 +126,7 @@ await clickText('.person-head .btn', 'Make home person');
 await page.waitForFunction(() => [...document.querySelectorAll('.person-head .btn')].some(b => b.textContent.trim() === 'Home person'));
 console.log('home set, tree info:', await page.evaluate(() => window.__MOCK_STATE__.home));
 // Family view: John left, Elizabeth right, Robert below; click Robert to move down, click a parent to move up
-await clickText('.toolbar .btn', 'Family'); await page.waitForSelector('.family-couple');
+await clickText('.toolbar .btn', 'Home'); await page.waitForSelector('.family-couple');
 console.log('family cards:', await page.$$eval('.family-card h2', es => es.map(e => e.textContent)));
 console.log('home tag on:', await page.$$eval('.family-card h2 .home-tag', es => es.map(e => e.closest('h2').textContent)));
 console.log('family parents:', await page.$$eval('.family-parents', es => es.map(e => e.textContent.trim())));
@@ -164,7 +164,7 @@ await clickText('.tree-box.focus', 'Robert'); await page.waitForSelector('.perso
 console.log('opened:', await page.$eval('.person-head h1', e => e.textContent));
 
 // Back to people list; set Mary's photo from the list circle
-await clickText('.toolbar button', 'People'); await page.waitForSelector('.people');
+await clickText('.toolbar .btn', 'List view'); await page.waitForSelector('.people');
 const maryRow = await page.evaluateHandle(() => [...document.querySelectorAll('.person-row')].find(r => r.textContent.includes('Mary Smith')));
 await (await maryRow.asElement().$('.avatar-btn')).click();
 await page.waitForFunction(() => [...document.querySelectorAll('.person-row')].find(r => r.textContent.includes('Mary Smith'))?.querySelector('.avatar.has-photo img'));
@@ -209,7 +209,7 @@ await page.waitForFunction(() => !document.querySelector('.missing-photos'));
 console.log('after hand-pick, missing block gone:', !(await page.$('.missing-photos')));
 // (The Sources screen lost its toolbar button on 2026-12-24; citations under facts are covered above.)
 // Export
-await clickText('.toolbar .btn', 'People'); await page.waitForSelector('.person-row');
+await clickText('.toolbar .btn', 'List view'); await page.waitForSelector('.person-row');
 await clickText('.search .btn', 'Export'); await page.waitForSelector('dialog[open] .check-row');
 await shot('9b-export-confirm');
 await clickText('dialog[open] .dialog-foot .btn', 'Choose where to save');
@@ -218,7 +218,7 @@ console.log('export report:', await page.$$eval('dialog[open] .export-report td'
 await shot('9c-export-done');
 await clickText('dialog[open] .dialog-foot .btn', 'Done');
 await page.waitForFunction(() => !document.querySelector('dialog[open]'));
-await clickText('.toolbar .btn', 'People');
+await clickText('.toolbar .btn', 'List view');
 await page.waitForSelector('.person-row');
 await clickText('.list-tools .btn', 'Last import report'); await page.waitForSelector('dialog[open] .report');
 console.log('reopened report title:', await page.$eval('dialog[open] h2, dialog[open] .dialog-head', e => e.textContent.slice(0, 40)));
@@ -253,7 +253,7 @@ await page.type('dialog[open] #fplace', 'Oak Hill Cemetery');
 await clickText('dialog[open] .dialog-foot button', 'Save');
 await page.waitForFunction(() => !document.querySelector('dialog[open]'));
 console.log('gaps after burial saved:', await page.$$eval('.research-strip .gap-fill', els => els.map(e => e.textContent)));
-await clickText('.toolbar .btn', 'People');
+await clickText('.toolbar .btn', 'List view');
 await page.waitForSelector('.person-row');
 
 // Search

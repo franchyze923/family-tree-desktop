@@ -32,7 +32,7 @@ See [docs/PLAN.md](docs/PLAN.md) for the decisions, scope and data model.
   the original path; identical pictures are stored once. Live progress with the latest
   photos spotted, Cancel and Skip the photos. Ends with a report of every photo found
   and not found that can be saved as text and reopened later. Photos not found are
-  remembered; "Look for them…" on the People list tries another folder, any number of times.
+  remembered; "Look for them…" in the list view tries another folder, any number of times.
   Sources and citations come across too (SOUR records, inline sources, PAGE, QUAY,
   quoted text), as do photo captions and dates, name titles (Dr, Rev) and web links such
   as Find a Grave memorials and FamilySearch profiles, which open in the browser from the
